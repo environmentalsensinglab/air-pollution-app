@@ -29,6 +29,27 @@ class SensorRepository:
         result = await self.session.execute(select(Sensor).filter_by(id=sensor_id))
         return result.scalars().first()
 
+    async def get_by_provider_sensor_id(self, provider_sensor_id: str) -> Optional[Sensor]:
+        """
+        Get a sensor by its provider_sensor_id (PurpleAir sensor_index).
+        
+        USED BY: purpleair_poller.py to look up sensor_id (UUID) from sensor_index (int)
+        
+        WHY: PurpleAir API returns sensor_index (e.g., 12345)
+             Our Sensor model stores it as provider_sensor_id (e.g., "12345")
+             We need to convert it to sensor_id (UUID) for Reading insert
+        
+        ARGS:
+        - provider_sensor_id: String version of PurpleAir sensor_index
+        
+        RETURNS:
+        - Sensor object if found, None if not found
+        """
+        result = await self.session.execute(
+            select(Sensor).where(Sensor.provider_sensor_id == provider_sensor_id)
+        )
+        return result.scalars().first()
+
     async def get_all(self) -> Sequence[Sensor]:
         """
         Get all sensors.

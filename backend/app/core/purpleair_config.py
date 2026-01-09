@@ -1,0 +1,303 @@
+"""
+PurpleAir Real-Time Monitoring Configuration
+
+🎯 CENTRAL SOURCE OF TRUTH FOR ALL PURPLE AIR INTEGRATION
+
+This file contains EVERY parameter that controls the real-time polling system.
+Developers and researchers can modify this file without touching any other code.
+
+Key Design Principles:
+- Single file, all parameters in one place
+- Uses PurpleAir Groups API (one request = all sensor data)
+- All parameters with clear comments explaining what and why
+- Sensible defaults that work for most use cases
+
+ARCHITECTURE CHOICE: Groups API
+WHY: One API call fetches all monitored sensors (500ms rate limit)
+     Alternative would be calling API per sensor (100ms x N sensors)
+     Groups is better for: management, scalability, private sensors
+
+HOW TO USE:
+1. Create a group on PurpleAir (one-time setup)
+2. Set PURPLEAIR_MONITORING_GROUP_ID here
+3. Add sensors to group via PurpleAir website or API
+4. Set PURPLEAIR_API_KEY
+5. Restart Celery worker/beat - data flows automatically!
+
+TRANSPARENCY NOTE: This is the only file you need to change for most use cases.
+                   All other files read from here.
+"""
+
+from datetime import timedelta
+
+# ============================================================================
+# 1. PURPLEAIR API AUTHENTICATION
+# ============================================================================
+
+# WHY: PurpleAir API requires authentication header (X-API-Key)
+#      This prevents abuse and tracks usage
+# HOW: Get a READ key from https://develop.purpleair.com/ (free 1M points/month)
+# WHAT: String value pasted from the PurpleAir developer dashboard
+PURPLEAIR_API_KEY = "your-api-key-here"
+
+# Base URL for all API calls (change if PurpleAir moves endpoint)
+PURPLEAIR_API_BASE_URL = "https://api.purpleair.com/v1"
+
+# ============================================================================
+# 2. PURPLEAIR GROUPS API CONFIGURATION (How to Monitor Sensors)
+# ============================================================================
+
+# WHY GROUPS: PurpleAir Groups API is the recommended way to manage collections
+# of sensors. Create a group once, add/remove members via API, then poll the
+# entire group in a single request (500ms rate limit).
+#
+# ALTERNATIVE: Could call /v1/sensors?show_only=id1,id2,id3 (also 500ms)
+# ALTERNATIVE: Could call /v1/sensors/{id} for each sensor (100ms each)
+# CHOSEN: Groups API because it's server-side management of sensor collections
+
+# Your PurpleAir Group ID
+# HOW TO FIND: https://develop.purpleair.com/ → Create a group → Note the ID
+# OR: Use the admin API to create one programmatically
+# EXAMPLE: If you don't have a group yet, see Quick Start section below
+PURPLEAIR_MONITORING_GROUP_ID = None  # Set this to your group ID!
+
+# Read keys for PRIVATE sensors (only if you have private sensors)
+# WHY: Private sensors require their specific read_key for API access
+# HOW: Each sensor has its own read_key (16 chars, from PurpleAir registration)
+# WHAT: Only include sensors that are marked private (private=1)
+# EXAMPLE: {"72171": "abc123def456789", "12066": "xyz789uvw012345"}
+SENSOR_READ_KEYS = {}  # Empty dict if all sensors are public
+
+# ============================================================================
+# 3. POLLING BEHAVIOR (HOW OFTEN WE FETCH DATA)
+# ============================================================================
+
+# WHY CONFIGURABLE: Different use cases need different frequencies
+#   - Every 1 min: Research needing high-frequency data (expensive)
+#   - Every 5 min: Balanced real-time + API cost (RECOMMENDED)
+#   - Every 15 min: Low-cost mode for simple monitoring
+#   - Every 1 hr: Archive/backup mode (minimal API usage)
+
+# HOW: Celery Beat scheduler runs poll_all_monitored_sensors() at this interval
+# WHAT: Timedelta object (Python standard library)
+POLLING_INTERVAL = timedelta(minutes=5)
+
+# WHY: PurpleAir has rate limits (100ms minimum between requests)
+#      This prevents overwhelming their servers
+# HOW: Threading adds this delay between each sensor API call
+# WHAT: Milliseconds to wait between consecutive API requests
+RATE_LIMIT_DELAY_MS = 100
+
+# WHY: Safety mechanism - if a sensor request hangs, timeout prevents pile-up
+# HOW: httpx client uses this in every API request
+# WHAT: Seconds to wait before giving up on a request
+API_REQUEST_TIMEOUT_SECONDS = 30
+
+# ============================================================================
+# 4. DATA RETENTION POLICY (HOW MUCH DATA TO KEEP)
+# ============================================================================
+
+# WHY CONFIGURABLE: 
+#   - 7 days: Good for real-time monitoring, trending (DEFAULT)
+#   - 1 day: Low storage, just current snapshot
+#   - 30 days: Research window, cost increases
+#   - 365 days: Archive mode, expensive storage
+
+# HOW: After polling completes, automatic cleanup deletes readings older than this
+# WHAT: Number of days; readings with timestamp > (now - N days) are kept
+DATA_RETENTION_DAYS = 7
+
+# WHY: Automatic cleanup is efficient but you might want different windows
+#      for different sensor types (e.g., keep research data longer)
+# HOW: If False, old readings never auto-delete (must handle manually)
+# WHAT: Boolean - True = auto-cleanup enabled, False = manual cleanup only
+AUTO_CLEANUP_ENABLED = True
+
+# ============================================================================
+# 5. WHICH SENSORS TO MONITOR (MANAGED VIA GROUP API)
+# ============================================================================
+
+# This is now handled by PurpleAir Groups!
+# You manage sensors in two ways:
+#
+# OPTION 1: Via PurpleAir Website
+#   1. Go to https://develop.purpleair.com/
+#   2. Create a new group
+#   3. Add sensors to it (search by name or ID)
+#   4. Set PURPLEAIR_MONITORING_GROUP_ID above
+#
+# OPTION 2: Via REST API (see admin.py endpoints)
+#   POST /api/v1/admin/monitor-sensor?sensor_index=72171
+#   This creates a member in the group without code restart
+#
+# ADVANTAGE: Manage sensors dynamically without restarting app
+# ADVANTAGE: Works with private sensors (read_key per sensor)
+
+# ============================================================================
+# 6. FIELD SELECTION (WHAT DATA TO PULL FROM THE API)
+# ============================================================================
+
+# WHY SEPARATE: Each field from PurpleAir API consumes points (costs $$)
+#               Only request fields you actually need
+#               
+# HOW: Sent as ?fields=pm2.5,pm10.0,temperature,... in API query string
+#      PurpleAir returns only these fields (saves bandwidth)
+
+# WHAT: Comma-separated string of field names
+# REFERENCE: https://api.purpleair.com/#api-sensors-get-sensor-data
+
+SELECTED_FIELDS = ",".join([
+    # === Identification (always needed) ===
+    "name",              # Sensor name from PurpleAir
+    "sensor_index",      # Unique sensor ID
+    "location_type",     # "indoor" or "outside"
+    
+    # === Location (useful for mapping) ===
+    "latitude",          # Decimal degrees (-90 to 90)
+    "longitude",         # Decimal degrees (-180 to 180)
+    "altitude",          # Meters above sea level
+    
+    # === AIR QUALITY - Mass Concentration (μg/m³) ===
+    "pm1.0",             # Particulate matter < 1.0 micrometers
+    "pm2.5",             # PM2.5 (most commonly monitored)
+    "pm10.0",            # Particulate matter < 10 micrometers
+    "pm2.5_alt",         # Alternative PM2.5 formula (ItoAT)
+    
+    # === Environmental Sensors (inside sensor housing) ===
+    "humidity",          # Relative humidity (0-100%)
+    "temperature",       # Temperature in °F (convert if needed)
+    "pressure",          # Atmospheric pressure in millibars
+    
+    # === Particle Counts (per deciliter) ===
+    # Raw count data for size distribution analysis
+    "0.3_um_count",      # Particles > 0.3 μm
+    "0.5_um_count",      # Particles > 0.5 μm
+    "1.0_um_count",      # Particles > 1.0 μm
+    "2.5_um_count",      # Particles > 2.5 μm
+    "5.0_um_count",      # Particles > 5.0 μm
+    "10.0_um_count",     # Particles > 10.0 μm
+    
+    # === Device Health ===
+    "rssi",              # WiFi signal strength (dBm, -100 to 0)
+    "uptime",            # Minutes since last reboot
+    "last_seen",         # Unix timestamp of last reported data
+    "confidence",        # Data quality confidence (0-100%)
+])
+
+# ============================================================================
+# 7. ERROR HANDLING & LOGGING
+# ============================================================================
+
+# WHY: During polling, some requests might fail (network issues, sensor offline)
+#      Track errors for debugging and monitoring
+
+# HOW: If True, every failed sensor is logged with error message
+# WHAT: Boolean - enables detailed error logging
+LOG_POLLING_ERRORS = True
+
+# HOW: If True, successful polls also logged (can be noisy)
+# WHAT: Boolean - True = verbose logging, False = silent unless errors
+LOG_POLLING_SUCCESS = False
+
+# ============================================================================
+# 8. ADVANCED: CELERY BEAT CONFIGURATION
+# ============================================================================
+
+# WHY: Celery Beat is the scheduler that triggers polls
+#      This config tells it what to run and when
+
+# HOW: Celery reads this schedule and triggers tasks
+# WHAT: Used internally by Celery worker
+
+# This is filled in by the Celery task registration
+# (see app/workers/celery_app.py for implementation)
+# You don't need to edit this unless you have multiple polling tasks
+
+# ============================================================================
+# 9. QUICK START
+# ============================================================================
+
+"""
+SETUP GUIDE FOR GROUPS API:
+
+STEP 1: Create PurpleAir Group
+   a. Visit: https://develop.purpleair.com/
+   b. Sign in with Google (free)
+   c. Go to "Groups" section
+   d. Click "Create New Group"
+   e. Name it: "Air Quality Monitoring" (or your choice)
+   f. Copy the group ID → Paste below: PURPLEAIR_MONITORING_GROUP_ID
+
+STEP 2: Get API Keys
+   a. Still in develop.purpleair.com
+   b. Create READ key (for data queries)
+   c. Create WRITE key (for managing group members - optional)
+   d. Paste READ key below: PURPLEAIR_API_KEY
+
+STEP 3: Add Sensors to Group
+   OPTION A: Web UI (easiest for first time)
+     - Go to develop.purpleair.com → Groups → Your Group
+     - Click "Add Member"
+     - Search by sensor name or ID
+     - Find on map: https://map.purpleair.com/
+   
+   OPTION B: REST API (after startup)
+     - curl -X POST "http://localhost:8000/api/v1/admin/monitor-sensor?sensor_index=72171"
+     - This adds sensor to group without code restart
+
+STEP 4: Start Services (3 terminals)
+   Terminal 1: Backend API
+     cd backend && uvicorn app.main:app --reload
+   
+   Terminal 2: Celery Worker
+     cd backend && celery -A app.workers.celery_app worker --loglevel=info
+   
+   Terminal 3: Celery Beat
+     cd backend && celery -A app.workers.celery_app beat --loglevel=info
+
+STEP 5: Verify
+   - Check Celery logs: "Received task poll_purpleair" every 5 minutes
+   - Query API: GET http://localhost:8000/api/v1/admin/monitored-sensors
+   - Data should appear in database within first 5 minutes
+
+TROUBLESHOOTING:
+
+Problem: "No data appearing"
+  → Check PURPLEAIR_MONITORING_GROUP_ID is set (not None)
+  → Check PURPLEAIR_API_KEY is valid (not "your-api-key-here")
+  → Check group has members: https://develop.purpleair.com/
+
+Problem: "401 Unauthorized"
+  → Invalid API key
+  → Group doesn't exist or wrong ID
+  
+Problem: "Sensor not found"
+  → Sensor ID might be wrong
+  → Verify at: https://map.purpleair.com/
+
+Problem: "Rate limit exceeded"
+  → Shouldn't happen with Groups API
+  → Check Celery isn't triggering too frequently
+  → Verify POLLING_INTERVAL setting
+"""
+
+# ============================================================================
+# 9. INTERNAL: Don't edit below unless you know what you're doing
+# ============================================================================
+
+# Derived values (calculated from above)
+
+# Convert polling interval to seconds for database records
+POLLING_INTERVAL_SECONDS = POLLING_INTERVAL.total_seconds()
+
+# Convert rate limit to seconds
+RATE_LIMIT_DELAY_SECONDS = RATE_LIMIT_DELAY_MS / 1000.0
+
+# Validate API key is set
+if PURPLEAIR_API_KEY == "your-api-key-here":
+    import warnings
+    warnings.warn(
+        "⚠️  PURPLEAIR_API_KEY is not set! "
+        "Set it in backend/app/core/purpleair_config.py",
+        RuntimeWarning,
+    )

@@ -1,0 +1,207 @@
+"""
+Celery App & Task Registration
+
+🎯 WHAT THIS IS:
+
+Celery configuration and task registration for background job scheduling.
+
+CELERY CONCEPTS:
+- Celery App: The task queue broker
+- Celery Beat: The scheduler (triggers tasks periodically)
+- Worker: Runs the tasks
+- Redis: Message broker (connects tasks to workers)
+
+🎯 HOW IT WORKS:
+
+1. Celery Beat (runs in separate process) → Every 5 minutes
+2. Triggers: poll_purpleair() task
+3. Task queued in Redis message broker
+4. Celery Worker (runs in separate process) → Picks up task
+5. Executes: purpleair_poller.poll_all_monitored_sensors()
+6. Returns: Result stored briefly
+7. Task completes
+
+🎯 THREE PROCESSES:
+
+a) Backend API (FastAPI):
+   - Handles requests
+   - Triggers tasks via API
+   - Lives on port 8000
+   Command: uvicorn app.main:app --reload
+
+b) Celery Worker:
+   - Executes background tasks
+   - Polls PurpleAir API
+   - Runs forever, waiting for tasks
+   Command: celery -A app.workers.celery_app worker --loglevel=info
+
+c) Celery Beat:
+   - The scheduler
+   - Triggers poll_purpleair() every 5 minutes
+   - Runs in its own process
+   Command: celery -A app.workers.celery_app beat --loglevel=info
+
+🎯 CONFIGURATION CHOICES:
+
+- Redis broker: Simple, reliable message queue
+- Timezone UTC: Standard practice, prevents ambiguity
+- Result backend: Redis also (optional, for task result tracking)
+- Imports: Task functions imported here so Celery knows about them
+
+🎯 SCHEDULE DEFINITION:
+
+'poll_purpleair': {
+    'task': 'app.workers.celery_app.poll_purpleair',
+    'schedule': timedelta(minutes=POLLING_INTERVAL_SECONDS / 60),
+}
+
+WHY schedule defined here:
+- Celery Beat reads this on startup
+- Uses schedule to determine when to trigger tasks
+- POLLING_INTERVAL_SECONDS comes from config.py (single source of truth)
+"""
+
+from celery import Celery
+from datetime import timedelta
+
+from app.core.purpleair_config import POLLING_INTERVAL_SECONDS
+
+# === Initialize Celery App ===
+# WHY Redis: Simple, reliable, built for this purpose
+# Config: redis://localhost:6379/0 (default Redis on port 6379)
+app = Celery(
+    "air_pollution_monitor",
+    broker="redis://localhost:6379/0",
+    backend="redis://localhost:6379/0",
+)
+
+# === Configure Celery ===
+app.conf.update(
+    # Timezone - always use UTC in production
+    timezone="UTC",
+    # Enable UTC conversion of timestamps
+    enable_utc=True,
+    # Task time limit (seconds) - kill stuck tasks
+    task_time_limit=60 * 5,  # 5 minutes max per task
+    # Task soft limit - graceful shutdown attempt
+    task_soft_time_limit=60 * 4,  # 4 minutes warning
+)
+
+# === Define Schedule ===
+# This tells Celery Beat when to trigger tasks
+
+# WHY timedelta: Easy to read and modify
+# POLLING_INTERVAL_SECONDS comes from config.py (centralized!)
+polling_interval = timedelta(seconds=POLLING_INTERVAL_SECONDS)
+
+app.conf.beat_schedule = {
+    # Task name: 'poll_purpleair'
+    "poll_purpleair": {
+        # Task function to call
+        "task": "app.workers.celery_app.poll_purpleair",
+        # Schedule: every POLLING_INTERVAL_SECONDS
+        "schedule": polling_interval,
+        # Options
+        "options": {
+            "queue": "default",  # Queue name for flexibility
+            "priority": 10,  # Higher priority task
+        },
+    },
+}
+
+# ============================================================================
+# Task Definitions
+# ============================================================================
+
+
+@app.task(
+    name="app.workers.celery_app.poll_purpleair",
+    bind=True,
+    max_retries=3,  # Retry up to 3 times on failure
+)
+def poll_purpleair(self):
+    """
+    Scheduled task that polls PurpleAir sensors and stores readings.
+    
+    CALLED BY: Celery Beat scheduler (every 5 minutes)
+    
+    EXECUTION:
+    1. Celery Beat time triggers
+    2. Task queued to Redis
+    3. Celery Worker picks it up
+    4. Calls this function
+    5. Returns results
+    6. Worker logs results
+    
+    RETRY LOGIC:
+    - If task fails, Celery automatically retries (up to 3 times)
+    - WHY: Network blips or temporary API issues are common
+    - Backoff: Exponential (1min, then 2min, then 4min)
+    
+    ASYNC HANDLING:
+    - This is a sync function (Celery task)
+    - But it calls async code inside
+    - Uses asyncio.run() to bridge sync/async gap
+    
+    RETURNS:
+    {
+        "success": 5,
+        "failed": 0,
+        "errors": [],
+        "timestamp": "2026-01-09T14:35:00"
+    }
+    
+    EXECUTION TIME: ~2-5 seconds for typical 5-10 sensors
+    """
+    import asyncio
+    import logging
+
+    from app.workers.purpleair_poller import PurpleAirPoller
+
+    logger = logging.getLogger(__name__)
+
+    logger.info("🔄 Starting PurpleAir polling task...")
+
+    try:
+        # === Initialize Poller ===
+        poller = PurpleAirPoller()
+
+        # === Run Async Polling ===
+        # WHY asyncio.run():
+        # Celery tasks are sync, but polling is async
+        # asyncio.run() starts async event loop, runs polling, returns results
+        results = asyncio.run(poller.poll_all_monitored_sensors())
+
+        # === Cleanup ===
+        asyncio.run(poller.close())
+
+        # === Log Results ===
+        logger.info(
+            f"✅ Polling complete: "
+            f"{results['inserted']} inserted, {results['failed']} failed"
+        )
+
+        return results
+
+    except Exception as e:
+        # Celery automatic retry on exception
+        logger.error(f"❌ Polling failed: {e}")
+
+        # Use exponential backoff: wait 60s, 120s, 240s for retries
+        retry_delay = 60 * (2 ** self.request.retries)
+
+        raise self.retry(exc=e, countdown=retry_delay)
+
+
+# ============================================================================
+# Helper: Application Context for Async Tasks
+# ============================================================================
+
+# WHY: Celery workers need proper app context to access DB
+# This runs when Celery worker starts up
+@app.on_after_finalize.connect
+def setup_periodic_tasks(sender, **kwargs):
+    """Called when Celery worker starts up"""
+    logger = __import__("logging").getLogger(__name__)
+    logger.info("✅ Celery worker initialized")
+    logger.info(f"✅ Polling interval: {POLLING_INTERVAL_SECONDS} seconds")
