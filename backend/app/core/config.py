@@ -1,15 +1,112 @@
+"""
+Application Configuration - Central Environment Settings
+
+This file loads ALL environment variables using Pydantic Settings.
+All secrets and environment-specific values should be in .env file.
+
+WHAT GOES HERE:
+- Database connection strings
+- Redis connection strings  
+- CORS allowed origins
+- Any value that changes between dev/staging/production
+
+WHAT GOES IN purpleair_config.py:
+- PurpleAir-specific parameters (polling interval, fields, retention)
+- Values that researchers/developers might tune
+- API behavior settings (not secrets)
+
+USAGE:
+    from app.core.config import settings
+    print(settings.database_url)
+"""
+
 from pathlib import Path
+from typing import List
 from pydantic_settings import BaseSettings
+from pydantic import Field
 
 BASE_DIR = Path(__file__).resolve().parents[2]  # backend/
 
+
 class Settings(BaseSettings):
-    database_url: str
+    """
+    Application settings loaded from environment variables.
+    
+    All values can be overridden via .env file or environment variables.
+    Environment variables take precedence over .env file.
+    """
+    
+    # === Database ===
+    database_url: str = Field(
+        default="postgresql+asyncpg://air_user:air_password@127.0.0.1:5433/air_db",
+        description="PostgreSQL connection string (async)"
+    )
+    
+    # Database connection pool settings (for read-heavy workloads)
+    db_pool_size: int = Field(
+        default=10,
+        description="Number of persistent connections to keep in pool"
+    )
+    db_max_overflow: int = Field(
+        default=20,
+        description="Max additional connections when pool is exhausted"
+    )
+    db_pool_timeout: int = Field(
+        default=30,
+        description="Seconds to wait for available connection before error"
+    )
+    
+    # === Redis ===
+    redis_url: str = Field(
+        default="redis://localhost:6379/0",
+        description="Redis connection string for Celery and caching"
+    )
+    
+    # Cache TTL (seconds) - matches polling interval
+    cache_ttl_seconds: int = Field(
+        default=300,  # 5 minutes
+        description="How long to cache sensor data (should match polling interval)"
+    )
+    
+    # === CORS (Cross-Origin Resource Sharing) ===
+    # Required for web browsers to call the API
+    cors_origins: List[str] = Field(
+        default=[
+            "http://localhost:3000",      # Flutter web dev
+            "http://localhost:8080",      # Alternative dev port
+            "http://127.0.0.1:3000",
+            "http://127.0.0.1:8080",
+        ],
+        description="Allowed origins for CORS (add production domains here)"
+    )
+    cors_allow_credentials: bool = Field(
+        default=True,
+        description="Allow cookies/auth headers in CORS requests"
+    )
+    
+    # === API Settings ===
+    api_v1_prefix: str = Field(
+        default="/api/v1",
+        description="API version prefix for all routes"
+    )
+    
+    # === Environment ===
+    environment: str = Field(
+        default="development",
+        description="Current environment: development, staging, production"
+    )
+    debug: bool = Field(
+        default=True,
+        description="Enable debug mode (detailed errors, auto-reload)"
+    )
 
     class Config:
         env_file = BASE_DIR / ".env"
-        extra = "ignore"
+        env_file_encoding = "utf-8"
+        extra = "ignore"  # Ignore extra env vars not defined here
+        # Allow both DATABASE_URL and database_url in .env
+        case_sensitive = False
+
 
 settings = Settings()
 
-# print("DATABASE_URL =", settings.database_url)

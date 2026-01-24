@@ -52,8 +52,8 @@ async def create_readings_bulk(
 @router.get("/sensor/{sensor_id}", response_model=List[ReadingRead])
 async def get_readings_for_sensor(
     sensor_id: UUID,
-    start_time: datetime = Query(..., example="2024-01-01T00:00:00Z"),
-    end_time: datetime = Query(..., example="2024-01-31T23:59:59Z"),
+    start_time: datetime = Query(..., examples=["2024-01-01T00:00:00Z"]),
+    end_time: datetime = Query(..., examples=["2024-01-31T23:59:59Z"]),
     repo: Annotated[ReadingRepository, Depends(get_reading_repository)] = None
 ):
     """

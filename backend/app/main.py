@@ -1,4 +1,7 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
 from app.core.database import engine, Base
 from app.api.v1 import sensors as sensors_v1
 from app.api.v1 import readings as readings_v1
@@ -9,7 +12,27 @@ from app.api.v1 import admin as admin_v1
 # WHAT: MonitoredSensor model must be imported for table creation
 from app.models.monitored_sensor import MonitoredSensor
 
-app = FastAPI(title="Air Pollution API")
+app = FastAPI(
+    title="Air Pollution Monitoring API",
+    description="Real-time air quality data from PurpleAir sensors",
+    version="1.0.0",
+)
+
+# =============================================================================
+# CORS Middleware
+# =============================================================================
+# WHY: Web browsers block requests to different origins by default.
+#      Flutter web (localhost:3000) calling API (localhost:8000) needs this.
+# WHAT: Tells browsers "these origins are allowed to call my API"
+# SECURITY: In production, restrict to your actual domains only
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,  # From .env or config.py defaults
+    allow_credentials=settings.cors_allow_credentials,
+    allow_methods=["*"],  # Allow all HTTP methods (GET, POST, etc.)
+    allow_headers=["*"],  # Allow all headers
+)
 
 
 @app.on_event("startup")

@@ -130,12 +130,7 @@ async def add_monitored_sensor(
 
 @router.delete("/monitor-sensor/{sensor_index}", response_model=dict)
 async def remove_monitored_sensor(
-    sensor_index: int = Query(
-        ...,
-        ge=0,
-        le=999999,
-        description="PurpleAir sensor index to stop monitoring",
-    ),
+    sensor_index: int,  # Path parameter - automatically validated
 ) -> dict:
     """
     Stop monitoring a sensor.

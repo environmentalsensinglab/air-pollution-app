@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, Float, DateTime, ForeignKey
+from sqlalchemy import Column, Float, DateTime, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -10,8 +10,28 @@ from app.core.database import Base
 class Reading(Base):
     """
     Represents a single time-series reading from a sensor.
+    
+    INDEXING STRATEGY:
+    - Primary queries: "Get readings for sensor X between time A and B"
+    - Composite index on (sensor_id, timestamp) optimizes this pattern
+    - Additional index on timestamp alone for time-based aggregations
+    
+    30-DAY RETENTION:
+    - Auto-cleanup removes readings older than 30 days
+    - Enables historical analysis (avg by time of day, trends, etc.)
     """
     __tablename__ = "readings"
+    
+    # Define composite indexes for common query patterns
+    __table_args__ = (
+        # Primary index: sensor + time range queries
+        # "Get all readings for sensor X between date A and B"
+        Index('ix_readings_sensor_timestamp', 'sensor_id', 'timestamp'),
+        
+        # Secondary index: time-based aggregations across all sensors
+        # "Get average PM2.5 at 8am across all sensors"
+        Index('ix_readings_timestamp_hour', 'timestamp'),
+    )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     

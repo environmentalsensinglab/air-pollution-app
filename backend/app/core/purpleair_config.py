@@ -11,6 +11,7 @@ Key Design Principles:
 - Uses PurpleAir Groups API (one request = all sensor data)
 - All parameters with clear comments explaining what and why
 - Sensible defaults that work for most use cases
+- SECRETS (API keys) loaded from .env file for security
 
 ARCHITECTURE CHOICE: Groups API
 WHY: One API call fetches all monitored sensors (500ms rate limit)
@@ -19,26 +20,35 @@ WHY: One API call fetches all monitored sensors (500ms rate limit)
 
 HOW TO USE:
 1. Create a group on PurpleAir (one-time setup)
-2. Set PURPLEAIR_MONITORING_GROUP_ID here
+2. Set PURPLEAIR_MONITORING_GROUP_ID in .env
 3. Add sensors to group via PurpleAir website or API
-4. Set PURPLEAIR_API_KEY
+4. Set PURPLEAIR_API_KEY in .env
 5. Restart Celery worker/beat - data flows automatically!
 
 TRANSPARENCY NOTE: This is the only file you need to change for most use cases.
                    All other files read from here.
 """
 
+import os
 from datetime import timedelta
+from pathlib import Path
+
+# Load .env file if python-dotenv is available
+try:
+    from dotenv import load_dotenv
+    env_path = Path(__file__).resolve().parents[2] / ".env"
+    load_dotenv(env_path)
+except ImportError:
+    pass  # dotenv not installed, rely on system env vars
 
 # ============================================================================
-# 1. PURPLEAIR API AUTHENTICATION
+# 1. PURPLEAIR API AUTHENTICATION (FROM .ENV - DO NOT HARDCODE!)
 # ============================================================================
 
-# WHY: PurpleAir API requires authentication header (X-API-Key)
-#      This prevents abuse and tracks usage
-# HOW: Get a READ key from https://develop.purpleair.com/ (free 1M points/month)
-# WHAT: String value pasted from the PurpleAir developer dashboard
-PURPLEAIR_API_KEY = "your-api-key-here"
+# WHY FROM .ENV: API keys are secrets - never commit to git
+# HOW: Add to backend/.env: PURPLEAIR_API_KEY=your-key-here
+# GET KEY: https://develop.purpleair.com/ (free 1M points/month)
+PURPLEAIR_API_KEY = os.getenv("PURPLEAIR_API_KEY", "")
 
 # Base URL for all API calls (change if PurpleAir moves endpoint)
 PURPLEAIR_API_BASE_URL = "https://api.purpleair.com/v1"
@@ -55,11 +65,10 @@ PURPLEAIR_API_BASE_URL = "https://api.purpleair.com/v1"
 # ALTERNATIVE: Could call /v1/sensors/{id} for each sensor (100ms each)
 # CHOSEN: Groups API because it's server-side management of sensor collections
 
-# Your PurpleAir Group ID
+# Your PurpleAir Group ID (FROM .ENV)
 # HOW TO FIND: https://develop.purpleair.com/ → Create a group → Note the ID
 # OR: Use the admin API to create one programmatically
-# EXAMPLE: If you don't have a group yet, see Quick Start section below
-PURPLEAIR_MONITORING_GROUP_ID = None  # Set this to your group ID!
+PURPLEAIR_MONITORING_GROUP_ID = os.getenv("PURPLEAIR_GROUP_ID")
 
 # Read keys for PRIVATE sensors (only if you have private sensors)
 # WHY: Private sensors require their specific read_key for API access
@@ -97,15 +106,20 @@ API_REQUEST_TIMEOUT_SECONDS = 30
 # 4. DATA RETENTION POLICY (HOW MUCH DATA TO KEEP)
 # ============================================================================
 
-# WHY CONFIGURABLE: 
-#   - 7 days: Good for real-time monitoring, trending (DEFAULT)
-#   - 1 day: Low storage, just current snapshot
-#   - 30 days: Research window, cost increases
-#   - 365 days: Archive mode, expensive storage
+# WHY 30 DAYS: 
+#   - Enables historical analysis (avg by time of day, day of week)
+#   - Allows trend visualization over a month
+#   - Sufficient for most research queries
+#   - Balances storage cost vs data availability
+#
+# HISTORICAL QUERIES ENABLED:
+#   - "What's the average PM2.5 at 8am on weekdays?"
+#   - "Compare today's reading to same time last week"
+#   - "Show me the trend for the past 30 days"
 
 # HOW: After polling completes, automatic cleanup deletes readings older than this
 # WHAT: Number of days; readings with timestamp > (now - N days) are kept
-DATA_RETENTION_DAYS = 7
+DATA_RETENTION_DAYS = 30
 
 # WHY: Automatic cleanup is efficient but you might want different windows
 #      for different sensor types (e.g., keep research data longer)
@@ -293,11 +307,20 @@ POLLING_INTERVAL_SECONDS = POLLING_INTERVAL.total_seconds()
 # Convert rate limit to seconds
 RATE_LIMIT_DELAY_SECONDS = RATE_LIMIT_DELAY_MS / 1000.0
 
-# Validate API key is set
-if PURPLEAIR_API_KEY == "your-api-key-here":
+# Validate API key is set (warning only, doesn't block startup)
+if not PURPLEAIR_API_KEY:
     import warnings
     warnings.warn(
         "⚠️  PURPLEAIR_API_KEY is not set! "
-        "Set it in backend/app/core/purpleair_config.py",
+        "Add PURPLEAIR_API_KEY=your-key to backend/.env file",
+        RuntimeWarning,
+    )
+
+# Validate group ID is set
+if not PURPLEAIR_MONITORING_GROUP_ID:
+    import warnings
+    warnings.warn(
+        "⚠️  PURPLEAIR_GROUP_ID is not set! "
+        "Add PURPLEAIR_GROUP_ID=your-group-id to backend/.env file",
         RuntimeWarning,
     )

@@ -1,127 +1,179 @@
 # AI Copilot Instructions for Air Pollution Monitoring Platform
 
 ## Project Mission
-Cross-platform air pollution monitoring system with real-time sensor data aggregation, APIs for data access, and future mobile/web frontends for visualization and pollution-aware routing.
+Cross-platform air pollution monitoring system: real-time PurpleAir sensor polling -> PostgreSQL -> FastAPI -> Flutter mobile/web clients. Designed for researchers and public users.
+
+---
 
 ## Architecture Overview
 
-### Core Components
-- **Backend (Python/FastAPI)**: Async REST API serving sensor data; lives in `backend/app/`
-- **Database (PostgreSQL)**: Single source of truth; runs in Docker on port 5433
-- **Mobile (Flutter)**: Early stage placeholder; located in `mobile/`
-- **Infrastructure (Docker Compose)**: Local dev setup in `infra/`
-
-### Data Flow Pattern
+### Data Flow (Current Implementation)
 ```
-Sensors → PostgreSQL ← FastAPI Routes ← Repositories ← Schemas (Pydantic)
-                           ↓
-                      Flask Dependencies
+PurpleAir Groups API -> Celery Worker (polls every 5 min) -> PostgreSQL
+                                                                 |
+Flutter Apps (future) <- FastAPI (/api/v1/*) <- Repositories <- Pydantic Schemas
 ```
 
-## Critical Architecture Decisions
+### Key Components
+| Component | Location | Tech |
+|-----------|----------|------|
+| Backend API | `backend/app/` | FastAPI, async SQLAlchemy |
+| Polling Worker | `backend/app/workers/purpleair_poller.py` | Celery + httpx |
+| Config (ALL params) | `backend/app/core/purpleair_config.py` | Single source of truth |
+| Database | Docker, port **5433** | PostgreSQL 16 |
+| Task Queue | Docker, port 6379 | Redis 7 |
+| Mobile | `mobile/` | Flutter (placeholder) |
 
-### 1. **Async-Only Database Access**
-- **Rule**: All database operations MUST use SQLAlchemy async (`AsyncSession`)
-- **Engine**: Single `create_async_engine()` in [core/database.py](backend/app/core/database.py) — this is the source of truth
-- **Pattern**: Routes depend on `get_session()` FastAPI dependency → injects `AsyncSession` → passed to repository
-- **Key Files**: 
-  - [core/database.py](backend/app/core/database.py) — engine setup, `Base` declarative
-  - [dependencies.py](backend/app/dependencies.py) — `get_sensor_repository()` dependency
+---
 
-### 2. **Repository Layer (Data Access Isolation)**
-- All DB queries happen in repositories, never directly in route handlers
-- Repositories receive `AsyncSession` via constructor and expose async methods
-- Example: [repositories/sensor.py](backend/app/repositories/sensor.py) has `create()`, `get_by_id()`, `get_all()`, `update()`
-- **Why**: Testability, reusability, clean separation of concerns
+## Critical Rules
 
-### 3. **Pydantic Schemas (API Contracts)**
-- Three classes per entity: `Base` (shared fields), `Create` (input), `Read` (output)
-- Use `from_attributes = True` in `Config` to map SQLAlchemy ORM models to Pydantic
-- Example: [schemas/sensor.py](backend/app/schemas/sensor.py) uses `ge`/`le` validators for lat/lon bounds
-- `provider_sensor_id` is string in schema (API contract) but integer in DB (maps to PurpleAir API `sensor_index`)
+### 1. PurpleAir API Integration (DO NOT CHANGE PATTERN)
+- **Groups API only**: One request fetches all sensors (500ms rate limit)
+- All config in [purpleair_config.py](backend/app/core/purpleair_config.py) - API key, group ID, polling interval, fields
+- Poller converts `sensor_index` (PurpleAir) -> `sensor_id` (UUID) via Sensor table lookup
+- Temperature F->C conversion happens in `_parse_purpleair_response()`
 
-### 4. **SQLAlchemy ORM Patterns**
-- Models inherit from `Base` defined in `core/database.py`
-- Use `relationship()` for foreign keys (e.g., Sensor → Reading one-to-many)
-- Example: [models/sensor.py](backend/app/models/sensor.py) has `readings = relationship(..., cascade="all, delete-orphan")`
-- UUIDs use `sqlalchemy.dialects.postgresql.UUID` with `as_uuid=True`
+### 2. Async-Only Database Access
+- All DB ops use `AsyncSession` from `core/database.py`
+- Pattern: Route -> Depends(get_session) -> Repository -> Model
+- Never call sync SQLAlchemy methods
 
-### 5. **FastAPI Route Structure**
-- Routes organized by resource version: `api/v1/sensors.py`
-- Use `APIRouter` with `include_router()` in `main.py` (prefix + tags)
-- Dependency injection via `Depends()` for repos, sessions, auth (future)
-- Example: [api/v1/sensors.py](backend/app/api/v1/sensors.py) — GET all, GET by ID
+### 3. Repository Pattern (Mandatory)
+- DB queries **only** in `repositories/*.py`, never in routes
+- Repos get `AsyncSession` via constructor, expose async methods
+- Example: `SensorRepository.get_by_provider_sensor_id()` for poller lookups
+
+### 4. Pydantic Schema Convention
+```python
+class {Entity}Base(BaseModel): ...    # Shared fields
+class {Entity}Create({Entity}Base): ... # Input (POST body)
+class {Entity}Read({Entity}Base): ...   # Output (response)
+```
+Use `from_attributes = True` for ORM mapping.
+
+---
 
 ## Development Workflow
 
-### Start Infrastructure
+### Start All Services (3 terminals)
 ```bash
-cd infra
-docker compose up -d          # PostgreSQL on :5433, Redis on :6379
-cd ../backend
-uvicorn app.main:app --reload  # API on :8000 with hot-reload
+# Terminal 1: Infrastructure
+cd infra && docker compose up -d  # PostgreSQL :5433, Redis :6379
+
+# Terminal 2: API Server
+cd backend && uvicorn app.main:app --reload  # :8000
+
+# Terminal 3: Celery (for polling)
+cd backend && celery -A app.workers.celery_app worker --loglevel=info
+# Optional: Add beat for scheduled polling
+celery -A app.workers.celery_app beat --loglevel=info
 ```
 
-### Expected Startup
-- On first run, `app.on_event("startup")` in [main.py](backend/app/main.py) creates all tables via `Base.metadata.create_all()`
-- No Alembic migrations yet—table creation is automatic
-- `GET /health` returns `{"status": "ok"}`
+### Environment Variables
+`backend/.env` must contain (see `.env.example` for template):
+```env
+# Required
+DATABASE_URL=postgresql+asyncpg://air_user:air_password@127.0.0.1:5433/air_db
+PURPLEAIR_API_KEY=your-api-key-here
+PURPLEAIR_GROUP_ID=your-group-id-here
 
-### Adding New Endpoints
-1. Create Pydantic schema in `schemas/{entity}.py` (Base/Create/Read classes)
-2. Create repository methods in `repositories/{entity}.py`
-3. Add dependency in `dependencies.py` (e.g., `get_{entity}_repository()`)
-4. Add routes in `api/v1/{entity}.py` with typed responses and error handling
+# Optional (with defaults)
+REDIS_URL=redis://localhost:6379/0
+CACHE_TTL_SECONDS=300
+DB_POOL_SIZE=10
+DB_MAX_OVERFLOW=20
+```
 
-## Project Constraints & Platform Notes
+---
 
-- **Windows Compatibility**: Port 5433 for PostgreSQL (avoids conflict with port 5432)
-- **Environment Variables**: `DATABASE_URL` must be in `backend/.env`; parsed via [core/config.py](backend/app/core/config.py)
-- **No Breaking Changes**: Preserve existing repository interfaces and async patterns
-- **Testability First**: Repositories are pure (no side effects beyond DB commits) — easy to unit test with mock sessions
+## Configuration Architecture
 
-## Planned Next Steps (Short Term)
-1. ✅ Repository layer (sensor only)
-2. ✅ Pydantic schemas (sensor only)
-3. ✅ CRUD endpoints for readings
-4. ✅ Readings repository + schema
-5. ✅ Data ingestion service (CSV parsing & bulk insert)
-6. ✅ Readings API endpoints (GET by sensor, date range; POST single/bulk)
-7. ⬜ Validation and error handling layer (expand error codes)
-8. ⬜ Basic auth endpoints
-9. ⬜ Alembic migrations
-10. ⬜ Celery workers for scheduled ingestion
-11. ⬜ AQI calculation service
+### Two Config Files (Intentional Separation)
+| File | Purpose | Contains |
+|------|---------|----------|
+| `core/config.py` | Environment settings | DB URL, Redis, CORS, pool sizes |
+| `core/purpleair_config.py` | PurpleAir tuning | Polling interval, fields, retention |
 
-## Common Pitfalls to Avoid
-- **Don't**: Call `session.commit()` inside repositories without handling exceptions
-- **Don't**: Import models directly in route handlers—always go through repositories
-- **Don't**: Assume frontend exists—plan APIs to be self-documenting with examples
-- **Don't**: Add synchronous DB calls—async is mandatory
-- **Don't**: Mix Pydantic schema validation with repository logic
+**Why separate?** 
+- `config.py` = infrastructure (changes per environment)
+- `purpleair_config.py` = domain logic (researchers tune this)
+
+### Data Retention: 30 Days
+- Readings older than 30 days are auto-deleted
+- Enables historical analysis (avg by time of day, weekly trends)
+- Configurable via `DATA_RETENTION_DAYS` in `purpleair_config.py`
+
+---
 
 ## Key Files Reference
+
 | File | Purpose |
 |------|---------|
-| [backend/app/main.py](backend/app/main.py) | FastAPI app entry point, router registration, startup |
-| [backend/app/core/config.py](backend/app/core/config.py) | Environment settings loading |
-| [backend/app/core/database.py](backend/app/core/database.py) | SQLAlchemy async engine, Base, session factory |
-| [backend/app/models/sensor.py](backend/app/models/sensor.py) | Sensor ORM model with relationships |
-| [backend/app/models/reading.py](backend/app/models/reading.py) | Reading ORM model (time-series data) |
-| [backend/app/repositories/sensor.py](backend/app/repositories/sensor.py) | Sensor data access (CRUD) |
-| [backend/app/repositories/reading.py](backend/app/repositories/reading.py) | Reading data access (CRUD, bulk insert, time-range queries) |
-| [backend/app/schemas/sensor.py](backend/app/schemas/sensor.py) | Sensor Pydantic schemas (API contracts) |
-| [backend/app/schemas/reading.py](backend/app/schemas/reading.py) | Reading Pydantic schemas (with particle count fields) |
-| [backend/app/api/v1/sensors.py](backend/app/api/v1/sensors.py) | Sensor endpoints (GET all, GET by ID) |
-| [backend/app/api/v1/readings.py](backend/app/api/v1/readings.py) | Reading endpoints (GET by sensor/date, POST single/bulk) |
-| [backend/app/dependencies.py](backend/app/dependencies.py) | FastAPI dependency providers |
-| [backend/app/services/ingestion.py](backend/app/services/ingestion.py) | CSV parsing and data transformation for ingestion |
-| [backend/load_csv.py](backend/load_csv.py) | CLI utility for bulk-loading PurpleAir CSV data |
-| [infra/docker-compose.yml](infra/docker-compose.yml) | Docker services (PostgreSQL, Redis) |
+| [core/purpleair_config.py](backend/app/core/purpleair_config.py) | **ALL PurpleAir params** - API key, group ID, fields, intervals |
+| [workers/purpleair_poller.py](backend/app/workers/purpleair_poller.py) | Groups API polling logic, bulk insert, auto-cleanup |
+| [workers/celery_app.py](backend/app/workers/celery_app.py) | Task scheduler config |
+| [api/v1/admin.py](backend/app/api/v1/admin.py) | Add/remove monitored sensors dynamically |
+| [models/monitored_sensor.py](backend/app/models/monitored_sensor.py) | Tracks which sensors to poll |
+| [repositories/sensor.py](backend/app/repositories/sensor.py) | `get_by_provider_sensor_id()` for sensor_index->UUID |
+| [services/ingestion.py](backend/app/services/ingestion.py) | CSV parsing for bulk historical data |
 
-## Future Integration Points
-- **Celery Workers** ([workers/celery_app.py](backend/app/workers/celery_app.py)) — for async ingestion tasks
-- **AQI Service** ([services/aqi.py](backend/app/services/aqi.py)) — calculation logic, not yet implemented
-- **Ingestion Service** ([services/ingestion.py](backend/app/services/ingestion.py)) — data pipeline, not yet implemented
-- **Mobile App** ([mobile/](mobile/)) — Flutter starter; will call backend API
-- **Authentication** ([core/security.py](backend/app/core/security.py)) — stub, not yet implemented
+---
+
+## Adding New Features
+
+### New API Endpoint
+1. Schema: `schemas/{entity}.py` (Base/Create/Read)
+2. Repository: `repositories/{entity}.py` (CRUD methods)
+3. Dependency: `dependencies.py` (get_{entity}_repository)
+4. Route: `api/v1/{entity}.py` (use APIRouter)
+5. Register: `main.py` (include_router)
+
+### New Configurable Parameter
+Add to `core/purpleair_config.py` with:
+- Clear comment explaining what/why/how
+- Sensible default
+- Import where needed
+
+---
+
+## Common Pitfalls
+- Do NOT modify API call patterns in `purpleair_poller.py` without approval
+- Do NOT add sync DB calls - async only
+- Do NOT hardcode API keys - use `purpleair_config.py`
+- Do NOT query DB in route handlers - use repositories
+- DO use bulk insert for readings (`create_bulk()`)
+- DO respect `DATA_RETENTION_DAYS` for cleanup
+
+---
+
+## TODO: Implementation Roadmap
+
+### Phase 1: Configuration & Environment ✅ COMPLETED
+- [x] **Centralize ALL config**: `core/config.py` with Pydantic Settings + `.env` support
+- [x] **Add CORS configuration**: Middleware in `main.py`, origins configurable
+- [x] **Standardized error handling**: `core/exceptions.py` with consistent JSON errors
+- [x] **Database connection pooling**: 10 base + 20 overflow connections
+- [x] **Database indexes**: Composite index on `(sensor_id, timestamp)` for fast queries
+- [x] **30-day data retention**: Historical analysis enabled
+- [x] **Environment template**: `.env.example` with all variables documented
+
+### Phase 2: Caching & Performance (NEXT)
+- [ ] **Redis caching layer**: Cache sensor data with 5-min TTL
+- [ ] **AQI calculation service**: Implement EPA AQI formula in `services/aqi.py`
+- [ ] **Pagination**: Add limit/offset to list endpoints
+
+### Phase 3: Authentication & Multi-User Support (LATER)
+- [ ] **Session-based auth**: Google login for public users
+- [ ] **Researcher authentication**: Lab codes for elevated access
+- [ ] **Role-based access**: Researchers can modify sensor groups
+
+### Phase 4: Flutter Mobile App (LATER)
+- [ ] **Map UI**: Display sensors with real-time data
+- [ ] **GPS integration**: Show user location
+- [ ] **Sensor details**: Click to view readings
+
+### Phase 5: Production Deployment (LATER)
+- [ ] **Alembic migrations**: Replace `create_all()` for production safety
+- [ ] **Docker production config**: Separate compose file
+- [ ] **SSL/HTTPS**: Secure connections
