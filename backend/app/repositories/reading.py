@@ -1,16 +1,27 @@
 from uuid import UUID
 from datetime import datetime
-from typing import Sequence
-from sqlalchemy import select
+from typing import Sequence, Optional
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.reading import Reading
 from app.schemas.reading import ReadingCreate
 
 
+# Pagination constants
+DEFAULT_LIMIT = 100
+MAX_LIMIT = 1000
+
+
 class ReadingRepository:
     """
     Repository for reading data access.
+    
+    PAGINATION:
+    All list methods support pagination with limit/offset.
+    - Default limit: 100 (reasonable for mobile)
+    - Max limit: 1000 (prevents memory exhaustion)
+    - Offset: 0-based
     """
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -45,17 +56,105 @@ class ReadingRepository:
         sensor_id: UUID,
         start_time: datetime,
         end_time: datetime,
+        limit: int = DEFAULT_LIMIT,
+        offset: int = 0,
     ) -> Sequence[Reading]:
         """
-        Get all readings for a specific sensor within a time range.
+        Get readings for a specific sensor within a time range.
+        
+        PAGINATION:
+        - limit: Max number of results (default 100, max 1000)
+        - offset: Number of results to skip (for paging)
+        
+        ORDERING: By timestamp ascending (oldest first)
+        
+        PERFORMANCE: Uses composite index (sensor_id, timestamp)
         """
+        # Enforce max limit to prevent memory exhaustion
+        if limit > MAX_LIMIT:
+            limit = MAX_LIMIT
+        if limit < 1:
+            limit = DEFAULT_LIMIT
+        if offset < 0:
+            offset = 0
+            
         stmt = (
             select(Reading)
             .where(Reading.sensor_id == sensor_id)
             .where(Reading.timestamp >= start_time)
             .where(Reading.timestamp <= end_time)
             .order_by(Reading.timestamp.asc())
+            .limit(limit)
+            .offset(offset)
         )
+        result = await self.session.execute(stmt)
+        return result.scalars().all()
+
+    async def count_for_sensor(
+        self,
+        sensor_id: UUID,
+        start_time: datetime,
+        end_time: datetime,
+    ) -> int:
+        """
+        Count readings for a sensor within a time range.
+        
+        Useful for pagination: tells frontend total number of pages.
+        """
+        stmt = (
+            select(func.count(Reading.id))
+            .where(Reading.sensor_id == sensor_id)
+            .where(Reading.timestamp >= start_time)
+            .where(Reading.timestamp <= end_time)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one()
+
+    async def get_latest_for_sensor(self, sensor_id: UUID) -> Optional[Reading]:
+        """
+        Get the most recent reading for a sensor.
+        
+        Useful for map display: show current AQI for each sensor.
+        """
+        stmt = (
+            select(Reading)
+            .where(Reading.sensor_id == sensor_id)
+            .order_by(Reading.timestamp.desc())
+            .limit(1)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_latest_for_all_sensors(self) -> Sequence[Reading]:
+        """
+        Get the most recent reading for ALL sensors.
+        
+        Optimized for map display: one query gets all latest readings.
+        Uses window function for efficiency.
+        
+        NOTE: This is a complex query. If performance becomes an issue,
+        consider caching the result in Redis.
+        """
+        # Subquery to get max timestamp per sensor
+        subquery = (
+            select(
+                Reading.sensor_id,
+                func.max(Reading.timestamp).label("max_timestamp")
+            )
+            .group_by(Reading.sensor_id)
+            .subquery()
+        )
+        
+        # Join to get full reading rows
+        stmt = (
+            select(Reading)
+            .join(
+                subquery,
+                (Reading.sensor_id == subquery.c.sensor_id) &
+                (Reading.timestamp == subquery.c.max_timestamp)
+            )
+        )
+        
         result = await self.session.execute(stmt)
         return result.scalars().all()
 

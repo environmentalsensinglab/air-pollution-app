@@ -1,8 +1,8 @@
 # Air Quality Monitor - Project Status
 
-**Last Updated:** January 24, 2026  
+**Last Updated:** January 27, 2026  
 **Phase:** Backend Development  
-**Status:** Phase 1 Complete ✅
+**Status:** Phase 2 Complete ✅
 
 ---
 
@@ -72,6 +72,18 @@ To get the app running for development:
 | **DB Indexes** | `models/reading.py` | Composite index for fast time-range queries |
 | **Env Template** | `.env.example` | Documented environment variables |
 
+### ✅ Phase 2: AQI, Caching & Performance (COMPLETE)
+
+| Component | File | Description |
+|-----------|------|-------------|
+| **AQI Service** | `services/aqi.py` | US EPA (default) + EU algorithms, pure functions |
+| **AQI Config** | `core/purpleair_config.py` | `AQI_ALGORITHM` setting (US_EPA or EU) |
+| **AQI in Readings** | `models/reading.py` | `aqi_value`, `aqi_category`, `aqi_color` columns |
+| **Redis Cache** | `core/cache.py` | Async client with graceful degradation |
+| **Cache Status** | `api/v1/health.py` | `/api/v1/status` + `/api/v1/cache/status` endpoints |
+| **Pagination** | `repositories/reading.py` | limit/offset (default: 100, max: 1000) |
+| **Latest Readings** | `api/v1/readings.py` | `/latest` endpoint for map display |
+
 ### ✅ Core Features (from earlier development)
 
 | Feature | Status | Notes |
@@ -88,12 +100,7 @@ To get the app running for development:
 
 ## What's NOT Implemented Yet
 
-### Phase 2: Caching & Performance (NEXT)
-- [ ] Redis caching for sensor data
-- [ ] AQI calculation service
-- [ ] Pagination on list endpoints
-
-### Phase 3: Authentication
+### Phase 3: Authentication (NEXT)
 - [ ] Google OAuth for public users
 - [ ] Researcher lab codes
 - [ ] Role-based permissions
@@ -167,18 +174,27 @@ CACHE_TTL_SECONDS=300
 | `DATA_RETENTION_DAYS` | 30 days | How long to keep readings |
 | `AUTO_CLEANUP_ENABLED` | True | Auto-delete old data |
 | `SELECTED_FIELDS` | PM, temp, humidity, etc. | What to pull from API |
+| `AQI_ALGORITHM` | US_EPA | AQI formula (US_EPA or EU) |
 
 ---
 
 ## API Endpoints
 
+### Health & Status
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/health` | Basic health check (for load balancers) |
+| GET | `/api/v1/status` | Detailed status (DB, cache, overall health) |
+| GET | `/api/v1/cache/status` | Cache-only status for quick checks |
+
 ### Public Endpoints
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/health` | Health check |
 | GET | `/api/v1/sensors` | List sensors |
 | GET | `/api/v1/sensors/{id}` | Get sensor |
-| GET | `/api/v1/readings/sensor/{id}?start_time=...&end_time=...` | Readings by time range |
+| GET | `/api/v1/readings/sensor/{id}?start_time=...&end_time=...` | Readings by time range (paginated) |
+| GET | `/api/v1/readings/sensor/{id}/latest` | Latest reading for a sensor |
+| GET | `/api/v1/readings/latest` | Latest readings for ALL sensors (map display) |
 
 ### Admin Endpoints
 | Method | Endpoint | Description |

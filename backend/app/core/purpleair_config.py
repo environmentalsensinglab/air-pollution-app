@@ -199,7 +199,52 @@ SELECTED_FIELDS = ",".join([
 ])
 
 # ============================================================================
-# 7. ERROR HANDLING & LOGGING
+# 7. AQI (AIR QUALITY INDEX) CALCULATION
+# ============================================================================
+
+# WHY: AQI converts raw PM2.5 values (μg/m³) to a 0-500 scale that's easier
+#      for users to understand. Different regions use different standards.
+#
+# WHAT THIS CONTROLS: Which AQI calculation algorithm to use for all readings.
+#                     The calculated AQI is stored in the database alongside
+#                     raw PM2.5 values for fast map rendering.
+#
+# AVAILABLE OPTIONS:
+#   - "US_EPA"  : United States EPA standard (DEFAULT)
+#                 Most widely used internationally, especially with PurpleAir
+#                 Breakpoints: 0-12=Good, 12.1-35.4=Moderate, etc.
+#
+#   - "EU"      : European Air Quality Index
+#                 Different (stricter) breakpoints for PM2.5
+#                 Normalized to 0-500 scale for consistency
+#
+# CHANGING ALGORITHM:
+#   1. Update this value
+#   2. Restart Celery worker
+#   3. New readings will use new algorithm
+#   4. Historical readings keep their original AQI (no recalculation)
+#
+# TO RECALCULATE HISTORICAL DATA:
+#   Run: python -m app.scripts.recalculate_aqi (TODO: implement if needed)
+
+AQI_ALGORITHM = os.getenv("AQI_ALGORITHM", "US_EPA")  # "US_EPA" or "EU"
+
+# Helper to convert string to enum (used by aqi.py)
+def get_aqi_algorithm():
+    """
+    Get the configured AQI algorithm as an enum.
+    
+    Returns:
+        AQIAlgorithm enum value
+    """
+    from app.services.aqi import AQIAlgorithm
+    if AQI_ALGORITHM.upper() == "EU":
+        return AQIAlgorithm.EU
+    return AQIAlgorithm.US_EPA
+
+
+# ============================================================================
+# 8. ERROR HANDLING & LOGGING
 # ============================================================================
 
 # WHY: During polling, some requests might fail (network issues, sensor offline)

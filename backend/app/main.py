@@ -6,6 +6,7 @@ from app.core.database import engine, Base
 from app.api.v1 import sensors as sensors_v1
 from app.api.v1 import readings as readings_v1
 from app.api.v1 import admin as admin_v1
+from app.api.v1 import health as health_v1
 
 # Import models so they're registered with Base.metadata
 # WHY: Base.metadata.create_all() needs to know about all models
@@ -61,7 +62,8 @@ app.include_router(
     tags=["Admin"],
 )
 
-
-@app.get("/health")
-def health():
-    return {"status": "ok"}
+# Include health and status endpoints (no prefix - at root level)
+app.include_router(
+    health_v1.router,
+    tags=["Health"],
+)

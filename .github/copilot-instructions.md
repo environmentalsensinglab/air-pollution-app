@@ -110,13 +110,17 @@ DB_MAX_OVERFLOW=20
 
 | File | Purpose |
 |------|---------|
-| [core/purpleair_config.py](backend/app/core/purpleair_config.py) | **ALL PurpleAir params** - API key, group ID, fields, intervals |
-| [workers/purpleair_poller.py](backend/app/workers/purpleair_poller.py) | Groups API polling logic, bulk insert, auto-cleanup |
+| [core/purpleair_config.py](backend/app/core/purpleair_config.py) | **ALL PurpleAir params** - API key, group ID, fields, intervals, AQI algorithm |
+| [workers/purpleair_poller.py](backend/app/workers/purpleair_poller.py) | Groups API polling logic, bulk insert, AQI calculation, auto-cleanup |
 | [workers/celery_app.py](backend/app/workers/celery_app.py) | Task scheduler config |
 | [api/v1/admin.py](backend/app/api/v1/admin.py) | Add/remove monitored sensors dynamically |
+| [api/v1/health.py](backend/app/api/v1/health.py) | Health checks and cache status endpoints |
 | [models/monitored_sensor.py](backend/app/models/monitored_sensor.py) | Tracks which sensors to poll |
 | [repositories/sensor.py](backend/app/repositories/sensor.py) | `get_by_provider_sensor_id()` for sensor_index->UUID |
+| [repositories/reading.py](backend/app/repositories/reading.py) | Readings with pagination, latest readings for map |
+| [services/aqi.py](backend/app/services/aqi.py) | AQI calculation (US EPA + EU algorithms) |
 | [services/ingestion.py](backend/app/services/ingestion.py) | CSV parsing for bulk historical data |
+| [core/cache.py](backend/app/core/cache.py) | Redis cache with graceful degradation |
 
 ---
 
@@ -158,12 +162,17 @@ Add to `core/purpleair_config.py` with:
 - [x] **30-day data retention**: Historical analysis enabled
 - [x] **Environment template**: `.env.example` with all variables documented
 
-### Phase 2: Caching & Performance (NEXT)
-- [ ] **Redis caching layer**: Cache sensor data with 5-min TTL
-- [ ] **AQI calculation service**: Implement EPA AQI formula in `services/aqi.py`
-- [ ] **Pagination**: Add limit/offset to list endpoints
+### Phase 2: AQI, Caching & Performance ✅ COMPLETED
+- [x] **AQI calculation service**: US EPA (default) + EU algorithms in `services/aqi.py`
+- [x] **AQI stored in readings**: `aqi_value`, `aqi_category`, `aqi_color` columns
+- [x] **AQI calculated on poll**: Poller calculates AQI when inserting readings
+- [x] **AQI config**: `AQI_ALGORITHM` setting in `purpleair_config.py`
+- [x] **Redis caching layer**: `core/cache.py` with graceful degradation
+- [x] **Cache status endpoint**: `/api/v1/status` shows cache health
+- [x] **Pagination**: limit/offset on readings (default: 100, max: 1000)
+- [x] **Latest readings endpoint**: `/api/v1/readings/latest` for map display
 
-### Phase 3: Authentication & Multi-User Support (LATER)
+### Phase 3: Authentication & Multi-User Support (NEXT)
 - [ ] **Session-based auth**: Google login for public users
 - [ ] **Researcher authentication**: Lab codes for elevated access
 - [ ] **Role-based access**: Researchers can modify sensor groups

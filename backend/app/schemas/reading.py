@@ -1,11 +1,15 @@
 from datetime import datetime
 from uuid import UUID
 from pydantic import BaseModel, Field
+from typing import Optional
 
 
 class ReadingBase(BaseModel):
     """
     Base schema for sensor reading data.
+    
+    Contains all fields that are shared between create and read operations.
+    AQI fields are included in output but calculated automatically on insert.
     """
     timestamp: datetime = Field(..., example="2024-01-01T12:00:00Z")
     pm1_0: float | None = Field(None, alias="pm1.0", example=5.2)
@@ -20,6 +24,25 @@ class ReadingBase(BaseModel):
     pm2_5_um_count: float | None = Field(None, alias="2.5_um_count", example=10)
     pm5_0_um_count: float | None = Field(None, alias="5.0_um_count", example=2)
     pm10_0_um_count: float | None = Field(None, alias="10.0_um_count", example=1)
+    
+    # --- AQI Fields ---
+    # Calculated automatically from PM2.5 when reading is created
+    # Included in responses for map display
+    aqi_value: float | None = Field(
+        None,
+        description="Air Quality Index (0-500 scale)",
+        example=52
+    )
+    aqi_category: str | None = Field(
+        None,
+        description="Human-readable AQI category",
+        example="Moderate"
+    )
+    aqi_color: str | None = Field(
+        None,
+        description="Hex color code for map display",
+        example="#FFFF00"
+    )
 
     class Config:
         from_attributes = True

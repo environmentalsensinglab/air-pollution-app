@@ -1,13 +1,36 @@
-from typing import List, Annotated
+from typing import List, Annotated, Optional
 from uuid import UUID
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+
 from app.dependencies import get_reading_repository
-from app.repositories.reading import ReadingRepository
+from app.repositories.reading import ReadingRepository, DEFAULT_LIMIT, MAX_LIMIT
 from app.schemas.reading import ReadingRead, ReadingCreate
 
 router = APIRouter()
 
+
+# =============================================================================
+# PAGINATION RESPONSE SCHEMA
+# =============================================================================
+
+class PaginatedReadings(BaseModel):
+    """
+    Paginated response for readings.
+    
+    Includes metadata for frontend pagination controls.
+    """
+    items: List[ReadingRead] = Field(..., description="List of readings")
+    total: int = Field(..., description="Total number of matching readings")
+    limit: int = Field(..., description="Max items per page")
+    offset: int = Field(..., description="Number of items skipped")
+    has_more: bool = Field(..., description="Whether more items exist")
+
+
+# =============================================================================
+# ENDPOINTS
+# =============================================================================
 
 @router.post("/", response_model=ReadingRead, status_code=status.HTTP_201_CREATED)
 async def create_reading(
@@ -21,6 +44,8 @@ async def create_reading(
     - `sensor_id`: UUID of the sensor
     - `timestamp`: ISO 8601 datetime (e.g., "2024-01-01T12:00:00Z")
     - `pm2_5`, `temperature_c`, etc.: Optional air quality/weather fields
+    
+    **Note:** AQI values are calculated automatically if pm2_5 is provided.
     """
     reading = await repo.create(reading_data)
     return reading
@@ -49,24 +74,89 @@ async def create_readings_bulk(
     return readings
 
 
-@router.get("/sensor/{sensor_id}", response_model=List[ReadingRead])
+@router.get("/sensor/{sensor_id}", response_model=PaginatedReadings)
 async def get_readings_for_sensor(
     sensor_id: UUID,
     start_time: datetime = Query(..., examples=["2024-01-01T00:00:00Z"]),
     end_time: datetime = Query(..., examples=["2024-01-31T23:59:59Z"]),
+    limit: int = Query(
+        default=DEFAULT_LIMIT,
+        ge=1,
+        le=MAX_LIMIT,
+        description=f"Max items to return (default: {DEFAULT_LIMIT}, max: {MAX_LIMIT})"
+    ),
+    offset: int = Query(
+        default=0,
+        ge=0,
+        description="Number of items to skip for pagination"
+    ),
     repo: Annotated[ReadingRepository, Depends(get_reading_repository)] = None
 ):
     """
-    Get all readings for a specific sensor within a time range.
+    Get readings for a sensor within a time range (paginated).
     
     **Query Parameters:**
     - `start_time`: Start of time range (ISO 8601)
     - `end_time`: End of time range (ISO 8601)
+    - `limit`: Max items per page (default: 100, max: 1000)
+    - `offset`: Items to skip (for pagination)
     
-    **Returns:** List of readings ordered by timestamp (ascending)
+    **Returns:** Paginated response with readings and metadata
+    
+    **Includes AQI:** Each reading includes `aqi_value`, `aqi_category`, `aqi_color`
+    for map display.
     """
     if repo is None:
         repo = get_reading_repository
     
-    readings = await repo.get_for_sensor(sensor_id, start_time, end_time)
+    # Get readings and total count
+    readings = await repo.get_for_sensor(
+        sensor_id, start_time, end_time, limit, offset
+    )
+    total = await repo.count_for_sensor(sensor_id, start_time, end_time)
+    
+    return PaginatedReadings(
+        items=readings,
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=(offset + len(readings)) < total,
+    )
+
+
+@router.get("/sensor/{sensor_id}/latest", response_model=Optional[ReadingRead])
+async def get_latest_reading_for_sensor(
+    sensor_id: UUID,
+    repo: Annotated[ReadingRepository, Depends(get_reading_repository)]
+):
+    """
+    Get the most recent reading for a sensor.
+    
+    **Use Case:** Display current AQI for a sensor on the map.
+    
+    **Returns:** Single reading or null if no readings exist.
+    
+    **Includes AQI:** Response includes `aqi_value`, `aqi_category`, `aqi_color`.
+    """
+    reading = await repo.get_latest_for_sensor(sensor_id)
+    return reading
+
+
+@router.get("/latest", response_model=List[ReadingRead])
+async def get_latest_readings_for_all_sensors(
+    repo: Annotated[ReadingRepository, Depends(get_reading_repository)]
+):
+    """
+    Get the most recent reading for ALL sensors.
+    
+    **Use Case:** Map display - show current AQI for all sensors in one request.
+    
+    **Returns:** List of readings (one per sensor)
+    
+    **Includes AQI:** Each reading includes `aqi_value`, `aqi_category`, `aqi_color`.
+    
+    **Performance:** Optimized query with window function. Consider caching
+    if you have many sensors.
+    """
+    readings = await repo.get_latest_for_all_sensors()
     return readings

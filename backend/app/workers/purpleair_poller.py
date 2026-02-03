@@ -97,12 +97,14 @@ from app.core.purpleair_config import (
     RATE_LIMIT_DELAY_SECONDS,
     SENSOR_READ_KEYS,
     SELECTED_FIELDS,
+    get_aqi_algorithm,
 )
 from app.models.reading import Reading
 from app.models.sensor import Sensor
 from app.repositories.reading import ReadingRepository
 from app.repositories.sensor import SensorRepository
 from app.schemas.reading import ReadingCreate
+from app.services.aqi import calculate_aqi, get_aqi_color
 
 # Setup logging
 logger = logging.getLogger(__name__)
@@ -387,7 +389,7 @@ class PurpleAirPoller:
             "pm1.0": 12.5,             → pm1_0: 12.5
             "pm2.5": 15.8,             → pm2_5: 15.8
             "temperature": 72.5,       → temperature_c: 22.5 (converted!)
-            "0.3_um_count": 1234,      → um_0_3_count: 1234
+            "0.3_um_count": 1234,      → pm0_3_um_count: 1234
             ...
         }
         
@@ -397,7 +399,7 @@ class PurpleAirPoller:
            Formula: (F - 32) * 5 / 9
            Why: Our schema uses Celsius for consistency across regions
            
-        2. Field naming: "0.3_um_count" → "um_0_3_count"
+        2. Field naming: "0.3_um_count" → "pm0_3_um_count"
            Why: Python doesn't allow leading numbers in variable names
            
         3. Null handling: Missing fields become None
@@ -405,6 +407,10 @@ class PurpleAirPoller:
            
         4. timestamp = NOW (when we fetched)
            Why: We care when WE received the data, not the sensor's last transmission
+           
+        5. AQI Calculation: PM2.5 → AQI value, category, color
+           Why: Pre-calculated for fast map rendering
+           Algorithm: Configured in purpleair_config.py (US_EPA or EU)
         
         RAISES:
         - ValueError: If required fields missing
@@ -416,26 +422,48 @@ class PurpleAirPoller:
             (temperature_f - 32) * 5 / 9 if temperature_f is not None else None
         )
 
+        # Get PM2.5 for AQI calculation
+        pm2_5 = api_data.get("pm2.5")
+        
+        # Calculate AQI using configured algorithm (US_EPA or EU)
+        # This is done at insert time for fast map queries
+        aqi_value = None
+        aqi_category = None
+        aqi_color = None
+        
+        if pm2_5 is not None:
+            try:
+                algorithm = get_aqi_algorithm()
+                aqi_value, aqi_category_enum = calculate_aqi(pm2_5, algorithm)
+                aqi_category = aqi_category_enum.value  # Convert enum to string
+                aqi_color = get_aqi_color(aqi_value)
+            except Exception as e:
+                # AQI calculation failed - log but don't fail the reading
+                logger.warning(f"AQI calculation failed for PM2.5={pm2_5}: {e}")
+
         # Create Reading object with all fields from API
         reading_data = ReadingCreate(
             timestamp=datetime.utcnow(),
             sensor_id=sensor_id,  # Already looked up UUID
             # PM concentration (µg/m³)
             pm1_0=api_data.get("pm1.0"),
-            pm2_5=api_data.get("pm2.5"),
+            pm2_5=pm2_5,
             pm10_0=api_data.get("pm10.0"),
-            pm2_5_alt=api_data.get("pm2.5_alt"),  # Alternative PM2.5 calculation
             # Environmental
             temperature_c=temperature_c,
             humidity=api_data.get("humidity"),
             pressure=api_data.get("pressure"),
             # Particle counts (# particles / 100mL)
-            um_0_3_count=api_data.get("0.3_um_count"),
-            um_0_5_count=api_data.get("0.5_um_count"),
-            um_1_0_count=api_data.get("1.0_um_count"),
-            um_2_5_count=api_data.get("2.5_um_count"),
-            um_5_0_count=api_data.get("5.0_um_count"),
-            um_10_0_count=api_data.get("10.0_um_count"),
+            pm0_3_um_count=api_data.get("0.3_um_count"),
+            pm0_5_um_count=api_data.get("0.5_um_count"),
+            pm1_0_um_count=api_data.get("1.0_um_count"),
+            pm2_5_um_count=api_data.get("2.5_um_count"),
+            pm5_0_um_count=api_data.get("5.0_um_count"),
+            pm10_0_um_count=api_data.get("10.0_um_count"),
+            # AQI (pre-calculated for fast map rendering)
+            aqi_value=aqi_value,
+            aqi_category=aqi_category,
+            aqi_color=aqi_color,
         )
 
         return reading_data
