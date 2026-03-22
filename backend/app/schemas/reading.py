@@ -6,31 +6,83 @@ from typing import Optional
 
 class ReadingBase(BaseModel):
     """
-    Base schema for sensor reading data.
-    
+    Base schema for sensor reading data with dual-channel A/B support.
+
     Contains all fields that are shared between create and read operations.
-    AQI fields are included in output but calculated automatically on insert.
+    Includes individual channel data, computed averages, and health monitoring.
+    AQI fields are calculated automatically from averaged PM2.5 values.
     """
     timestamp: datetime = Field(..., example="2024-01-01T12:00:00Z")
-    pm1_0: float | None = Field(None, alias="pm1.0", example=5.2)
-    pm2_5: float | None = Field(None, alias="pm2.5", example=15.8)
-    pm10_0: float | None = Field(None, alias="pm10.0", example=25.1)
-    temperature_c: float | None = Field(None, example=22.5)
-    humidity: float | None = Field(None, example=45.5)
-    pressure: float | None = Field(None, example=1012.5)
-    pm0_3_um_count: float | None = Field(None, alias="0.3_um_count", example=1000)
+
+    # === CHANNEL A DATA (Raw values from Channel A) ===
+    pm1_0_atm_a: float | None = Field(None, alias="pm1.0_atm_a", example=5.1)
+    pm2_5_atm_a: float | None = Field(None, alias="pm2.5_atm_a", example=15.6)
+    pm10_0_atm_a: float | None = Field(None, alias="pm10.0_atm_a", example=24.8)
+    temperature_a: float | None = Field(None, example=22.3)
+    humidity_a: float | None = Field(None, example=44.8)
+    pressure_a: float | None = Field(None, example=1012.1)
+    pm0_3_um_count_a: float | None = Field(None, alias="0.3_um_count_a", example=1020)
+    pm0_5_um_count_a: float | None = Field(None, alias="0.5_um_count_a", example=510)
+    pm1_0_um_count_a: float | None = Field(None, alias="1.0_um_count_a", example=102)
+    pm2_5_um_count_a: float | None = Field(None, alias="2.5_um_count_a", example=11)
+    pm5_0_um_count_a: float | None = Field(None, alias="5.0_um_count_a", example=2)
+    pm10_0_um_count_a: float | None = Field(None, alias="10.0_um_count_a", example=1)
+
+    # === CHANNEL B DATA (Raw values from Channel B) ===
+    pm1_0_atm_b: float | None = Field(None, alias="pm1.0_atm_b", example=5.3)
+    pm2_5_atm_b: float | None = Field(None, alias="pm2.5_atm_b", example=16.0)
+    pm10_0_atm_b: float | None = Field(None, alias="pm10.0_atm_b", example=25.4)
+    temperature_b: float | None = Field(None, example=22.7)
+    humidity_b: float | None = Field(None, example=46.2)
+    pressure_b: float | None = Field(None, example=1012.9)
+    pm0_3_um_count_b: float | None = Field(None, alias="0.3_um_count_b", example=980)
+    pm0_5_um_count_b: float | None = Field(None, alias="0.5_um_count_b", example=490)
+    pm1_0_um_count_b: float | None = Field(None, alias="1.0_um_count_b", example=98)
+    pm2_5_um_count_b: float | None = Field(None, alias="2.5_um_count_b", example=9)
+    pm5_0_um_count_b: float | None = Field(None, alias="5.0_um_count_b", example=2)
+    pm10_0_um_count_b: float | None = Field(None, alias="10.0_um_count_b", example=1)
+
+    # === COMPUTED AVERAGES (For display and AQI calculation) ===
+    pm1_0: float | None = Field(None, alias="pm1.0", example=5.2, description="Average PM1.0 from channels A&B")
+    pm2_5: float | None = Field(None, alias="pm2.5", example=15.8, description="Average PM2.5 from channels A&B")
+    pm10_0: float | None = Field(None, alias="pm10.0", example=25.1, description="Average PM10.0 from channels A&B")
+    temperature_c: float | None = Field(None, example=22.5, description="Average temperature from channels A&B")
+    humidity: float | None = Field(None, example=45.5, description="Average humidity from channels A&B")
+    pressure: float | None = Field(None, example=1012.5, description="Average pressure from channels A&B")
+    pm0_3_um_count: float | None = Field(None, alias="0.3_um_count", example=1000, description="Average particle count from channels A&B")
     pm0_5_um_count: float | None = Field(None, alias="0.5_um_count", example=500)
     pm1_0_um_count: float | None = Field(None, alias="1.0_um_count", example=100)
     pm2_5_um_count: float | None = Field(None, alias="2.5_um_count", example=10)
     pm5_0_um_count: float | None = Field(None, alias="5.0_um_count", example=2)
     pm10_0_um_count: float | None = Field(None, alias="10.0_um_count", example=1)
-    
-    # --- AQI Fields ---
-    # Calculated automatically from PM2.5 when reading is created
+
+    # === CHANNEL HEALTH MONITORING ===
+    channel_a_status: str | None = Field(
+        None,
+        example="healthy",
+        description="Health status of Channel A: healthy, error, missing, offline"
+    )
+    channel_b_status: str | None = Field(
+        None,
+        example="healthy",
+        description="Health status of Channel B: healthy, error, missing, offline"
+    )
+    channel_disagreement: bool = Field(
+        False,
+        description="True if channels A and B disagree by >30% threshold"
+    )
+    channel_disagreement_percent: float | None = Field(
+        None,
+        example=2.5,
+        description="Actual percentage difference between channels A and B"
+    )
+
+    # === AQI FIELDS ===
+    # Calculated automatically from averaged PM2.5 when reading is created
     # Included in responses for map display
     aqi_value: float | None = Field(
         None,
-        description="Air Quality Index (0-500 scale)",
+        description="Air Quality Index (0-500 scale) calculated from PM2.5 average",
         example=52
     )
     aqi_category: str | None = Field(
@@ -60,6 +112,70 @@ class ReadingCreate(ReadingBase):
 class ReadingRead(ReadingBase):
     """
     Schema for returning a reading from the API.
-    Includes the reading's own ID.
+    Includes the reading's own ID and all dual-channel data.
     """
     id: UUID
+
+
+class ReadingPublic(BaseModel):
+    """
+    Simplified schema for public API responses (non-researcher users).
+    Only includes averaged data, not individual channel details.
+    """
+    id: UUID
+    timestamp: datetime
+
+    # Only averages for public users
+    pm1_0: float | None = Field(None, alias="pm1.0")
+    pm2_5: float | None = Field(None, alias="pm2.5")
+    pm10_0: float | None = Field(None, alias="pm10.0")
+    temperature_c: float | None = None
+    humidity: float | None = None
+    pressure: float | None = None
+
+    # AQI data (public)
+    aqi_value: float | None = None
+    aqi_category: str | None = None
+    aqi_color: str | None = None
+
+    # Basic health status (no detailed channel info)
+    sensor_status: str | None = Field(
+        None,
+        example="healthy",
+        description="Overall sensor status: healthy, warning, error"
+    )
+
+    class Config:
+        from_attributes = True
+        populate_by_name = True
+
+
+class ReadingChannelComparison(BaseModel):
+    """
+    Schema for researcher-only endpoint showing detailed channel comparison.
+    Used for diagnostics and channel health analysis.
+    """
+    id: UUID
+    timestamp: datetime
+    sensor_id: UUID
+
+    # Channel comparison data
+    channel_a: dict = Field(..., description="All Channel A measurements")
+    channel_b: dict = Field(..., description="All Channel B measurements")
+    averages: dict = Field(..., description="Calculated averages")
+
+    # Health analysis
+    channel_a_status: str
+    channel_b_status: str
+    channel_disagreement: bool
+    channel_disagreement_percent: float | None
+
+    # Recommendations
+    recommended_action: str | None = Field(
+        None,
+        example="Monitor - channels showing minor disagreement",
+        description="Suggested action based on channel health"
+    )
+
+    class Config:
+        from_attributes = True

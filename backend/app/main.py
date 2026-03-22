@@ -1,69 +1,175 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
 from app.core.database import engine, Base
+from app.core.security_middleware import SecurityMiddleware, rate_limiter
 from app.api.v1 import sensors as sensors_v1
 from app.api.v1 import readings as readings_v1
 from app.api.v1 import admin as admin_v1
 from app.api.v1 import health as health_v1
+from app.api.v1 import auth as auth_v1
 
-# Import models so they're registered with Base.metadata
+# Import ALL models so they're registered with Base.metadata
 # WHY: Base.metadata.create_all() needs to know about all models
-# WHAT: MonitoredSensor model must be imported for table creation
 from app.models.monitored_sensor import MonitoredSensor
+from app.models.sensor import Sensor
+from app.models.reading import Reading
+from app.models.user import User, UserSession
+from app.models.alert import SensorAlert, EmailNotificationLog
+from app.models.api_key import APIKeyVersion, KeyRotationRequest, KeyOperationLog
 
 app = FastAPI(
-    title="Air Pollution Monitoring API",
-    description="Real-time air quality data from PurpleAir sensors",
-    version="1.0.0",
+    title="Air Quality Monitoring API",
+    description="Real-time air quality monitoring with dual-channel sensor support, health monitoring, and researcher authentication",
+    version="2.0.0",
+    docs_url="/docs" if settings.debug else None,  # Disable docs in production
+    redoc_url="/redoc" if settings.debug else None,
 )
 
 # =============================================================================
-# CORS Middleware
+# SECURITY MIDDLEWARE (Order matters - apply from most specific to most general)
 # =============================================================================
+
+# 1. Trusted Host Middleware - Prevent Host header attacks
+if settings.environment == "production":
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=["your-domain.com", "api.your-domain.com"]  # TODO: Configure actual domains
+    )
+
+# 2. Security Middleware - Custom security features
+app.add_middleware(SecurityMiddleware)
+
+# 3. Rate Limiting
+app.state.limiter = rate_limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# 4. CORS Middleware - Must be last for proper header handling
 # WHY: Web browsers block requests to different origins by default.
 #      Flutter web (localhost:3000) calling API (localhost:8000) needs this.
-# WHAT: Tells browsers "these origins are allowed to call my API"
 # SECURITY: In production, restrict to your actual domains only
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,  # From .env or config.py defaults
     allow_credentials=settings.cors_allow_credentials,
-    allow_methods=["*"],  # Allow all HTTP methods (GET, POST, etc.)
-    allow_headers=["*"],  # Allow all headers
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
+    expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"],
 )
 
 
 @app.on_event("startup")
 async def startup():
-    # This is for demo purposes. In a real app, use Alembic migrations.
+    """
+    Application startup initialization.
+
+    IMPORTANT: This uses Base.metadata.create_all() for development.
+    In production, use Alembic migrations instead.
+
+    To migrate to Alembic (RECOMMENDED):
+    1. Comment out the create_all line
+    2. Run: cd backend && alembic upgrade head
+    """
     async with engine.begin() as conn:
-        # await conn.run_sync(Base.metadata.drop_all) # Use with caution
+        # DEVELOPMENT ONLY - Use Alembic in production!
+        # await conn.run_sync(Base.metadata.drop_all) # Use with EXTREME caution
         await conn.run_sync(Base.metadata.create_all)
-    print("✅ DB Tables Created")
+
+    print("✅ Database tables initialized")
+    print("⚠️  Remember to use Alembic migrations in production!")
 
 
+@app.on_event("shutdown")
+async def shutdown():
+    """Application shutdown cleanup"""
+    print("🔄 Application shutting down...")
+
+
+# =============================================================================
+# API ROUTE REGISTRATION
+# =============================================================================
+
+# Authentication endpoints (new)
+app.include_router(
+    auth_v1.router,
+    prefix=f"{settings.api_v1_prefix}/auth",
+    tags=["Authentication"],
+)
+
+# Sensor management
 app.include_router(
     sensors_v1.router,
-    prefix="/api/v1/sensors",
+    prefix=f"{settings.api_v1_prefix}/sensors",
     tags=["Sensors"],
 )
 
+# Reading data access
 app.include_router(
     readings_v1.router,
-    prefix="/api/v1/readings",
+    prefix=f"{settings.api_v1_prefix}/readings",
     tags=["Readings"],
 )
 
+# Admin functions (will be protected with authentication)
 app.include_router(
     admin_v1.router,
+    prefix=f"{settings.api_v1_prefix}/admin",
     tags=["Admin"],
 )
 
-# Include health and status endpoints (no prefix - at root level)
+# Health and status endpoints (no prefix - at root level)
 app.include_router(
     health_v1.router,
     tags=["Health"],
 )
+
+
+@app.get("/")
+async def root():
+    """API root endpoint"""
+    return {
+        "name": "Air Quality Monitoring API",
+        "version": "2.0.0",
+        "status": "operational",
+        "features": {
+            "dual_channel_monitoring": True,
+            "health_monitoring": True,
+            "email_alerts": True,
+            "authentication": True,
+            "rate_limiting": True,
+            "api_key_management": True,
+        },
+        "documentation": "/docs" if settings.debug else "Contact administrator",
+        "environment": settings.environment,
+    }
+
+
+# =============================================================================
+# GLOBAL EXCEPTION HANDLERS
+# =============================================================================
+
+@app.exception_handler(500)
+async def internal_server_error_handler(request, exc):
+    """Handle internal server errors securely"""
+    # Don't expose internal error details in production
+    if settings.environment == "production":
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Internal server error"}
+        )
+    else:
+        # In development, show more details
+        import traceback
+        return JSONResponse(
+            status_code=500,
+            content={
+                "detail": "Internal server error",
+                "error": str(exc),
+                "traceback": traceback.format_exc() if settings.debug else None
+            }
+        )

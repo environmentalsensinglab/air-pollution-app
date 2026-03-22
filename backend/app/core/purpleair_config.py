@@ -165,37 +165,76 @@ SELECTED_FIELDS = ",".join([
     "name",              # Sensor name from PurpleAir
     "sensor_index",      # Unique sensor ID
     "location_type",     # "indoor" or "outside"
-    
+
     # === Location (useful for mapping) ===
     "latitude",          # Decimal degrees (-90 to 90)
     "longitude",         # Decimal degrees (-180 to 180)
     "altitude",          # Meters above sea level
-    
-    # === AIR QUALITY - Mass Concentration (μg/m³) ===
-    "pm1.0",             # Particulate matter < 1.0 micrometers
-    "pm2.5",             # PM2.5 (most commonly monitored)
-    "pm10.0",            # Particulate matter < 10 micrometers
-    "pm2.5_alt",         # Alternative PM2.5 formula (ItoAT)
-    
-    # === Environmental Sensors (inside sensor housing) ===
-    "humidity",          # Relative humidity (0-100%)
-    "temperature",       # Temperature in °F (convert if needed)
-    "pressure",          # Atmospheric pressure in millibars
-    
-    # === Particle Counts (per deciliter) ===
-    # Raw count data for size distribution analysis
-    "0.3_um_count",      # Particles > 0.3 μm
-    "0.5_um_count",      # Particles > 0.5 μm
-    "1.0_um_count",      # Particles > 1.0 μm
-    "2.5_um_count",      # Particles > 2.5 μm
-    "5.0_um_count",      # Particles > 5.0 μm
-    "10.0_um_count",     # Particles > 10.0 μm
-    
-    # === Device Health ===
+
+    # === AIR QUALITY - Mass Concentration (μg/m³) - DUAL CHANNEL SUPPORT ===
+    # Channel A (individual data)
+    "pm1.0_atm_a",       # PM1.0 from Channel A
+    "pm2.5_atm_a",       # PM2.5 from Channel A (most commonly monitored)
+    "pm10.0_atm_a",      # PM10.0 from Channel A
+
+    # Channel B (individual data)
+    "pm1.0_atm_b",       # PM1.0 from Channel B
+    "pm2.5_atm_b",       # PM2.5 from Channel B
+    "pm10.0_atm_b",      # PM10.0 from Channel B
+
+    # Averaged/Combined data (PurpleAir's calculation, for validation)
+    "pm1.0_atm",         # Average PM1.0 (A+B, excluding downgraded channels)
+    "pm2.5_atm",         # Average PM2.5 (A+B, excluding downgraded channels)
+    "pm10.0_atm",        # Average PM10.0 (A+B, excluding downgraded channels)
+
+    # === ENVIRONMENTAL SENSORS - DUAL CHANNEL ===
+    # Channel A environmental data
+    "temperature_a",     # Temperature in °F from Channel A (convert if needed)
+    "humidity_a",        # Relative humidity (0-100%) from Channel A
+    "pressure_a",        # Atmospheric pressure in millibars from Channel A
+
+    # Channel B environmental data
+    "temperature_b",     # Temperature in °F from Channel B (convert if needed)
+    "humidity_b",        # Relative humidity (0-100%) from Channel B
+    "pressure_b",        # Atmospheric pressure in millibars from Channel B
+
+    # Averaged environmental data (for fallback/validation)
+    "temperature",       # Average temperature in °F (convert if needed)
+    "humidity",          # Average relative humidity (0-100%)
+    "pressure",          # Average atmospheric pressure in millibars
+
+    # === PARTICLE COUNTS - DUAL CHANNEL (per deciliter) ===
+    # Channel A particle counts
+    "0.3_um_count_a",    # Particles > 0.3 μm from Channel A
+    "0.5_um_count_a",    # Particles > 0.5 μm from Channel A
+    "1.0_um_count_a",    # Particles > 1.0 μm from Channel A
+    "2.5_um_count_a",    # Particles > 2.5 μm from Channel A
+    "5.0_um_count_a",    # Particles > 5.0 μm from Channel A
+    "10.0_um_count_a",   # Particles > 10.0 μm from Channel A
+
+    # Channel B particle counts
+    "0.3_um_count_b",    # Particles > 0.3 μm from Channel B
+    "0.5_um_count_b",    # Particles > 0.5 μm from Channel B
+    "1.0_um_count_b",    # Particles > 1.0 μm from Channel B
+    "2.5_um_count_b",    # Particles > 2.5 μm from Channel B
+    "5.0_um_count_b",    # Particles > 5.0 μm from Channel B
+    "10.0_um_count_b",   # Particles > 10.0 μm from Channel B
+
+    # Averaged particle counts (for fallback/validation)
+    "0.3_um_count",      # Particles > 0.3 μm (average)
+    "0.5_um_count",      # Particles > 0.5 μm (average)
+    "1.0_um_count",      # Particles > 1.0 μm (average)
+    "2.5_um_count",      # Particles > 2.5 μm (average)
+    "5.0_um_count",      # Particles > 5.0 μm (average)
+    "10.0_um_count",     # Particles > 10.0 μm (average)
+
+    # === DEVICE HEALTH (Channel-specific data not commonly available) ===
     "rssi",              # WiFi signal strength (dBm, -100 to 0)
     "uptime",            # Minutes since last reboot
     "last_seen",         # Unix timestamp of last reported data
     "confidence",        # Data quality confidence (0-100%)
+    "confidence_a",      # Data quality confidence for Channel A (if available)
+    "confidence_b",      # Data quality confidence for Channel B (if available)
 ])
 
 # ============================================================================

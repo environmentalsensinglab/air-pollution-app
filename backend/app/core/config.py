@@ -84,6 +84,66 @@ class Settings(BaseSettings):
         description="Allow cookies/auth headers in CORS requests"
     )
     
+    # === Security & Authentication ===
+    secret_key: str = Field(
+        default="change-this-secret-key-in-production-use-32-or-more-random-chars",
+        description="Secret key for JWT token signing (MUST be changed in production!)"
+    )
+
+    # JWT token settings
+    access_token_expire_hours: int = Field(
+        default=24,
+        description="JWT token expiration in hours"
+    )
+
+    # Password security
+    password_min_length: int = Field(
+        default=8,
+        description="Minimum password length"
+    )
+
+    # Account security
+    max_failed_login_attempts: int = Field(
+        default=5,
+        description="Max failed login attempts before account lockout"
+    )
+
+    account_lockout_minutes: int = Field(
+        default=30,
+        description="Account lockout duration in minutes"
+    )
+
+    # === Email Configuration ===
+    smtp_host: str = Field(
+        default="smtp.gmail.com",
+        description="SMTP server hostname"
+    )
+
+    smtp_port: int = Field(
+        default=587,
+        description="SMTP server port (587 for TLS, 465 for SSL)"
+    )
+
+    smtp_username: str = Field(
+        default="",
+        description="SMTP username (email address for Gmail)"
+    )
+
+    smtp_password: str = Field(
+        default="",
+        description="SMTP password (app password for Gmail)"
+    )
+
+    smtp_from_email: str = Field(
+        default="noreply@airquality.monitoring",
+        description="Email address to send from"
+    )
+
+    smtp_from_name: str = Field(
+        default="Air Quality Monitor",
+        description="Display name for sender"
+    )
+
     # === API Settings ===
     api_v1_prefix: str = Field(
         default="/api/v1",
@@ -106,6 +166,11 @@ class Settings(BaseSettings):
         extra = "ignore"  # Ignore extra env vars not defined here
         # Allow both DATABASE_URL and database_url in .env
         case_sensitive = False
+
+    @property
+    def SECRET_KEY(self) -> str:
+        """Alias for secret_key to match JWT library expectations"""
+        return self.secret_key
 
 
 settings = Settings()

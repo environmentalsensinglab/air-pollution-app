@@ -373,100 +373,303 @@ class PurpleAirPoller:
         self, api_data: dict, sensor_id: str
     ) -> ReadingCreate:
         """
-        Transform PurpleAir API member object into ReadingCreate schema.
-        
+        Transform PurpleAir API member object into ReadingCreate schema with dual-channel support.
+
         CALLED BY: poll_all_monitored_sensors() for each group member
-        
+
         INPUTS:
         - api_data: Single member object from Groups API
         - sensor_id: Already looked up UUID (from Sensor table)
-        
-        TRANSFORMATION:
-        PurpleAir format             → Reading format
+
+        DUAL-CHANNEL PROCESSING:
+        PurpleAir format               → Reading format
         {
-            "sensor_index": 12345,      (ignored - already looked up)
-            "name": "Downtown",         (ignored - not needed)
-            "pm1.0": 12.5,             → pm1_0: 12.5
-            "pm2.5": 15.8,             → pm2_5: 15.8
-            "temperature": 72.5,       → temperature_c: 22.5 (converted!)
-            "0.3_um_count": 1234,      → pm0_3_um_count: 1234
+            "sensor_index": 12345,        (ignored - already looked up)
+            "name": "Downtown",           (ignored - not needed)
+            "pm2.5_atm_a": 15.8,         → pm2_5_atm_a: 15.8
+            "pm2.5_atm_b": 16.2,         → pm2_5_atm_b: 16.2
+            "pm2.5_atm": 16.0,           → comparison/validation
+            "temperature_a": 72.5,       → temperature_a: 22.5 (converted!)
+            "temperature_b": 73.0,       → temperature_b: 22.8 (converted!)
+            "0.3_um_count_a": 1234,      → pm0_3_um_count_a: 1234
             ...
         }
-        
+
         KEY TRANSFORMATIONS:
-        
-        1. Temperature: Fahrenheit → Celsius
+
+        1. Temperature: Fahrenheit → Celsius (for both A and B)
            Formula: (F - 32) * 5 / 9
-           Why: Our schema uses Celsius for consistency across regions
-           
-        2. Field naming: "0.3_um_count" → "pm0_3_um_count"
+
+        2. Field naming: "0.3_um_count_a" → "pm0_3_um_count_a"
            Why: Python doesn't allow leading numbers in variable names
-           
-        3. Null handling: Missing fields become None
-           Why: Some sensors don't report all fields
-           
-        4. timestamp = NOW (when we fetched)
-           Why: We care when WE received the data, not the sensor's last transmission
-           
-        5. AQI Calculation: PM2.5 → AQI value, category, color
-           Why: Pre-calculated for fast map rendering
+
+        3. Channel Health Analysis:
+           - Check if A/B values are present
+           - Calculate disagreement percentage
+           - Set channel status: "healthy", "error", "missing", "offline"
+
+        4. Average Calculation:
+           - If both A and B healthy: (A + B) / 2
+           - If only A healthy: use A
+           - If only B healthy: use B
+           - If neither healthy: None
+
+        5. AQI Calculation: From computed average PM2.5
            Algorithm: Configured in purpleair_config.py (US_EPA or EU)
-        
+
+        CHANNEL DISAGREEMENT DETECTION:
+        - Calculate: abs(A - B) / mean(A, B) * 100
+        - Threshold: 30% (configurable)
+        - If exceeded: channel_disagreement = True
+
         RAISES:
         - ValueError: If required fields missing
         - TypeError: If field types unexpected
         """
-        # Convert Fahrenheit → Celsius if temperature exists
-        temperature_f = api_data.get("temperature")
-        temperature_c = (
-            (temperature_f - 32) * 5 / 9 if temperature_f is not None else None
+        # === STEP 1: Extract Channel A Data ===
+        pm1_0_atm_a = api_data.get("pm1.0_atm_a")
+        pm2_5_atm_a = api_data.get("pm2.5_atm_a")
+        pm10_0_atm_a = api_data.get("pm10.0_atm_a")
+        temperature_f_a = api_data.get("temperature_a")
+        humidity_a = api_data.get("humidity_a")
+        pressure_a = api_data.get("pressure_a")
+
+        # === STEP 2: Extract Channel B Data ===
+        pm1_0_atm_b = api_data.get("pm1.0_atm_b")
+        pm2_5_atm_b = api_data.get("pm2.5_atm_b")
+        pm10_0_atm_b = api_data.get("pm10.0_atm_b")
+        temperature_f_b = api_data.get("temperature_b")
+        humidity_b = api_data.get("humidity_b")
+        pressure_b = api_data.get("pressure_b")
+
+        # === STEP 3: Convert Temperature F → C ===
+        temperature_a = (
+            (temperature_f_a - 32) * 5 / 9 if temperature_f_a is not None else None
+        )
+        temperature_b = (
+            (temperature_f_b - 32) * 5 / 9 if temperature_f_b is not None else None
         )
 
-        # Get PM2.5 for AQI calculation
-        pm2_5 = api_data.get("pm2.5")
-        
-        # Calculate AQI using configured algorithm (US_EPA or EU)
-        # This is done at insert time for fast map queries
+        # === STEP 4: Channel Health Assessment ===
+        channel_a_status = self._assess_channel_health(
+            pm2_5_atm_a, temperature_a, humidity_a, "A"
+        )
+        channel_b_status = self._assess_channel_health(
+            pm2_5_atm_b, temperature_b, humidity_b, "B"
+        )
+
+        # === STEP 5: Channel Disagreement Detection ===
+        channel_disagreement = False
+        channel_disagreement_percent = None
+
+        if (pm2_5_atm_a is not None and pm2_5_atm_b is not None and
+            channel_a_status == "healthy" and channel_b_status == "healthy"):
+            # Calculate percentage difference between channels
+            mean_pm25 = (pm2_5_atm_a + pm2_5_atm_b) / 2
+            if mean_pm25 > 0:  # Avoid division by zero
+                disagreement_percent = abs(pm2_5_atm_a - pm2_5_atm_b) / mean_pm25 * 100
+                channel_disagreement_percent = disagreement_percent
+                # 30% threshold as specified by user
+                if disagreement_percent > 30:
+                    channel_disagreement = True
+                    logger.warning(
+                        f"Channel disagreement detected for sensor {sensor_id}: "
+                        f"A={pm2_5_atm_a:.1f}, B={pm2_5_atm_b:.1f} "
+                        f"({disagreement_percent:.1f}% difference)"
+                    )
+
+        # === STEP 6: Calculate Averages ===
+        # Use simple average approach as specified by user
+        pm1_0_avg = self._calculate_average(pm1_0_atm_a, pm1_0_atm_b, channel_a_status, channel_b_status)
+        pm2_5_avg = self._calculate_average(pm2_5_atm_a, pm2_5_atm_b, channel_a_status, channel_b_status)
+        pm10_0_avg = self._calculate_average(pm10_0_atm_a, pm10_0_atm_b, channel_a_status, channel_b_status)
+        temperature_avg = self._calculate_average(temperature_a, temperature_b, channel_a_status, channel_b_status)
+        humidity_avg = self._calculate_average(humidity_a, humidity_b, channel_a_status, channel_b_status)
+        pressure_avg = self._calculate_average(pressure_a, pressure_b, channel_a_status, channel_b_status)
+
+        # === STEP 7: Calculate AQI from Average PM2.5 ===
         aqi_value = None
         aqi_category = None
         aqi_color = None
-        
-        if pm2_5 is not None:
+
+        if pm2_5_avg is not None:
             try:
                 algorithm = get_aqi_algorithm()
-                aqi_value, aqi_category_enum = calculate_aqi(pm2_5, algorithm)
+                aqi_value, aqi_category_enum = calculate_aqi(pm2_5_avg, algorithm)
                 aqi_category = aqi_category_enum.value  # Convert enum to string
                 aqi_color = get_aqi_color(aqi_value)
             except Exception as e:
                 # AQI calculation failed - log but don't fail the reading
-                logger.warning(f"AQI calculation failed for PM2.5={pm2_5}: {e}")
+                logger.warning(f"AQI calculation failed for PM2.5={pm2_5_avg}: {e}")
 
-        # Create Reading object with all fields from API
+        # === STEP 8: Extract Particle Counts (Channel A) ===
+        pm0_3_um_count_a = api_data.get("0.3_um_count_a")
+        pm0_5_um_count_a = api_data.get("0.5_um_count_a")
+        pm1_0_um_count_a = api_data.get("1.0_um_count_a")
+        pm2_5_um_count_a = api_data.get("2.5_um_count_a")
+        pm5_0_um_count_a = api_data.get("5.0_um_count_a")
+        pm10_0_um_count_a = api_data.get("10.0_um_count_a")
+
+        # === STEP 9: Extract Particle Counts (Channel B) ===
+        pm0_3_um_count_b = api_data.get("0.3_um_count_b")
+        pm0_5_um_count_b = api_data.get("0.5_um_count_b")
+        pm1_0_um_count_b = api_data.get("1.0_um_count_b")
+        pm2_5_um_count_b = api_data.get("2.5_um_count_b")
+        pm5_0_um_count_b = api_data.get("5.0_um_count_b")
+        pm10_0_um_count_b = api_data.get("10.0_um_count_b")
+
+        # === STEP 10: Calculate Particle Count Averages ===
+        pm0_3_um_count_avg = self._calculate_average(pm0_3_um_count_a, pm0_3_um_count_b, channel_a_status, channel_b_status)
+        pm0_5_um_count_avg = self._calculate_average(pm0_5_um_count_a, pm0_5_um_count_b, channel_a_status, channel_b_status)
+        pm1_0_um_count_avg = self._calculate_average(pm1_0_um_count_a, pm1_0_um_count_b, channel_a_status, channel_b_status)
+        pm2_5_um_count_avg = self._calculate_average(pm2_5_um_count_a, pm2_5_um_count_b, channel_a_status, channel_b_status)
+        pm5_0_um_count_avg = self._calculate_average(pm5_0_um_count_a, pm5_0_um_count_b, channel_a_status, channel_b_status)
+        pm10_0_um_count_avg = self._calculate_average(pm10_0_um_count_a, pm10_0_um_count_b, channel_a_status, channel_b_status)
+
+        # Create Reading object with all dual-channel fields
         reading_data = ReadingCreate(
             timestamp=datetime.utcnow(),
             sensor_id=sensor_id,  # Already looked up UUID
-            # PM concentration (µg/m³)
-            pm1_0=api_data.get("pm1.0"),
-            pm2_5=pm2_5,
-            pm10_0=api_data.get("pm10.0"),
-            # Environmental
-            temperature_c=temperature_c,
-            humidity=api_data.get("humidity"),
-            pressure=api_data.get("pressure"),
-            # Particle counts (# particles / 100mL)
-            pm0_3_um_count=api_data.get("0.3_um_count"),
-            pm0_5_um_count=api_data.get("0.5_um_count"),
-            pm1_0_um_count=api_data.get("1.0_um_count"),
-            pm2_5_um_count=api_data.get("2.5_um_count"),
-            pm5_0_um_count=api_data.get("5.0_um_count"),
-            pm10_0_um_count=api_data.get("10.0_um_count"),
-            # AQI (pre-calculated for fast map rendering)
+
+            # === CHANNEL A DATA ===
+            pm1_0_atm_a=pm1_0_atm_a,
+            pm2_5_atm_a=pm2_5_atm_a,
+            pm10_0_atm_a=pm10_0_atm_a,
+            temperature_a=temperature_a,
+            humidity_a=humidity_a,
+            pressure_a=pressure_a,
+            pm0_3_um_count_a=pm0_3_um_count_a,
+            pm0_5_um_count_a=pm0_5_um_count_a,
+            pm1_0_um_count_a=pm1_0_um_count_a,
+            pm2_5_um_count_a=pm2_5_um_count_a,
+            pm5_0_um_count_a=pm5_0_um_count_a,
+            pm10_0_um_count_a=pm10_0_um_count_a,
+
+            # === CHANNEL B DATA ===
+            pm1_0_atm_b=pm1_0_atm_b,
+            pm2_5_atm_b=pm2_5_atm_b,
+            pm10_0_atm_b=pm10_0_atm_b,
+            temperature_b=temperature_b,
+            humidity_b=humidity_b,
+            pressure_b=pressure_b,
+            pm0_3_um_count_b=pm0_3_um_count_b,
+            pm0_5_um_count_b=pm0_5_um_count_b,
+            pm1_0_um_count_b=pm1_0_um_count_b,
+            pm2_5_um_count_b=pm2_5_um_count_b,
+            pm5_0_um_count_b=pm5_0_um_count_b,
+            pm10_0_um_count_b=pm10_0_um_count_b,
+
+            # === COMPUTED AVERAGES ===
+            pm1_0=pm1_0_avg,
+            pm2_5=pm2_5_avg,
+            pm10_0=pm10_0_avg,
+            temperature_c=temperature_avg,
+            humidity=humidity_avg,
+            pressure=pressure_avg,
+            pm0_3_um_count=pm0_3_um_count_avg,
+            pm0_5_um_count=pm0_5_um_count_avg,
+            pm1_0_um_count=pm1_0_um_count_avg,
+            pm2_5_um_count=pm2_5_um_count_avg,
+            pm5_0_um_count=pm5_0_um_count_avg,
+            pm10_0_um_count=pm10_0_um_count_avg,
+
+            # === CHANNEL HEALTH ===
+            channel_a_status=channel_a_status,
+            channel_b_status=channel_b_status,
+            channel_disagreement=channel_disagreement,
+            channel_disagreement_percent=channel_disagreement_percent,
+
+            # === AQI (calculated from average PM2.5) ===
             aqi_value=aqi_value,
             aqi_category=aqi_category,
             aqi_color=aqi_color,
         )
 
         return reading_data
+
+    def _assess_channel_health(
+        self, pm2_5: Optional[float], temperature: Optional[float], humidity: Optional[float], channel_name: str
+    ) -> str:
+        """
+        Assess the health status of an individual channel.
+
+        INPUTS:
+        - pm2_5: PM2.5 value from the channel
+        - temperature: Temperature value from the channel
+        - humidity: Humidity value from the channel
+        - channel_name: "A" or "B" (for logging)
+
+        RETURNS:
+        - "healthy": All key sensors reporting reasonable values
+        - "missing": No data from this channel
+        - "error": Data present but appears erroneous
+
+        HEALTH CRITERIA:
+        - PM2.5: Must be present and 0 <= value <= 1000 μg/m³
+        - Temperature: If present, must be -40 <= value <= 80 °C
+        - Humidity: If present, must be 0 <= value <= 100 %
+
+        NOTE: This is basic validation. Advanced outlier detection
+              (comparing against other sensors) happens in the health monitor service.
+        """
+        # Check if channel is completely missing
+        if pm2_5 is None and temperature is None and humidity is None:
+            logger.debug(f"Channel {channel_name}: No data (offline)")
+            return "missing"
+
+        # Check PM2.5 range (primary air quality sensor)
+        if pm2_5 is not None:
+            if pm2_5 < 0 or pm2_5 > 1000:  # Extreme values indicate sensor error
+                logger.warning(f"Channel {channel_name}: PM2.5 out of range: {pm2_5}")
+                return "error"
+
+        # Check temperature range
+        if temperature is not None:
+            if temperature < -40 or temperature > 80:  # Celsius range
+                logger.warning(f"Channel {channel_name}: Temperature out of range: {temperature}°C")
+                return "error"
+
+        # Check humidity range
+        if humidity is not None:
+            if humidity < 0 or humidity > 100:
+                logger.warning(f"Channel {channel_name}: Humidity out of range: {humidity}%")
+                return "error"
+
+        # All checks passed
+        return "healthy"
+
+    def _calculate_average(
+        self, value_a: Optional[float], value_b: Optional[float],
+        status_a: str, status_b: str
+    ) -> Optional[float]:
+        """
+        Calculate average of two channel values, considering health status.
+
+        STRATEGY (as specified by user):
+        - If both channels healthy: simple average (A + B) / 2
+        - If only one channel healthy: use that value
+        - If neither channel healthy: return None
+
+        INPUTS:
+        - value_a: Value from Channel A
+        - value_b: Value from Channel B
+        - status_a: Health status of Channel A
+        - status_b: Health status of Channel B
+
+        RETURNS:
+        - Averaged value or single healthy value or None
+        """
+        a_healthy = status_a == "healthy" and value_a is not None
+        b_healthy = status_b == "healthy" and value_b is not None
+
+        if a_healthy and b_healthy:
+            return (value_a + value_b) / 2
+        elif a_healthy:
+            return value_a
+        elif b_healthy:
+            return value_b
+        else:
+            return None
 
     async def close(self):
         """Clean up HTTP client connection"""

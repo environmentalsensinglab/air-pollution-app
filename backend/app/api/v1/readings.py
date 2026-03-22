@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 from app.dependencies import get_reading_repository
 from app.repositories.reading import ReadingRepository, DEFAULT_LIMIT, MAX_LIMIT
 from app.schemas.reading import ReadingRead, ReadingCreate
+from app.api.v1.auth import get_current_researcher
+from app.models.user import User
 
 router = APIRouter()
 
@@ -35,16 +37,19 @@ class PaginatedReadings(BaseModel):
 @router.post("/", response_model=ReadingRead, status_code=status.HTTP_201_CREATED)
 async def create_reading(
     reading_data: ReadingCreate,
-    repo: Annotated[ReadingRepository, Depends(get_reading_repository)]
+    repo: Annotated[ReadingRepository, Depends(get_reading_repository)],
+    current_user: User = Depends(get_current_researcher)
 ):
     """
-    Create a single reading for a sensor.
-    
+    Create a single reading for a sensor (researcher only).
+
+    **Authentication Required:** Researcher role
+
     **Request Body:**
     - `sensor_id`: UUID of the sensor
     - `timestamp`: ISO 8601 datetime (e.g., "2024-01-01T12:00:00Z")
     - `pm2_5`, `temperature_c`, etc.: Optional air quality/weather fields
-    
+
     **Note:** AQI values are calculated automatically if pm2_5 is provided.
     """
     reading = await repo.create(reading_data)
@@ -54,15 +59,18 @@ async def create_reading(
 @router.post("/bulk", response_model=List[ReadingRead], status_code=status.HTTP_201_CREATED)
 async def create_readings_bulk(
     readings_data: List[ReadingCreate],
-    repo: Annotated[ReadingRepository, Depends(get_reading_repository)]
+    repo: Annotated[ReadingRepository, Depends(get_reading_repository)],
+    current_user: User = Depends(get_current_researcher)
 ):
     """
-    Bulk create multiple readings at once.
-    
+    Bulk create multiple readings at once (researcher only).
+
+    **Authentication Required:** Researcher role
+
     **Use Case:** CSV ingestion, batch sensor data imports
-    
+
     **Request Body:** Array of reading objects
-    
+
     **Performance:** Much more efficient than creating readings one-by-one.
     """
     if not readings_data:
