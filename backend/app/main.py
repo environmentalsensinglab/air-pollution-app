@@ -78,16 +78,16 @@ async def startup():
     async with engine.begin() as conn:
         # DEVELOPMENT ONLY - Use Alembic in production!
         # await conn.run_sync(Base.metadata.drop_all) # Use with EXTREME caution
-        await conn.run_sync(Base.metadata.create_all)
+        # await conn.run_sync(Base.metadata.create_all)  # Commented out - using Alembic migrations
+        pass
 
-    print("✅ Database tables initialized")
-    print("⚠️  Remember to use Alembic migrations in production!")
+    print("[OK] Using existing database schema from Alembic migration")
 
 
 @app.on_event("shutdown")
 async def shutdown():
     """Application shutdown cleanup"""
-    print("🔄 Application shutting down...")
+    print("[INFO] Application shutting down...")
 
 
 # =============================================================================

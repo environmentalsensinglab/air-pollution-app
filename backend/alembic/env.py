@@ -2,6 +2,10 @@ import asyncio
 import os
 import sys
 from logging.config import fileConfig
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection

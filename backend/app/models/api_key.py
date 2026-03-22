@@ -246,7 +246,7 @@ class KeyRotationRequest(Base):
         # Security monitoring queries
         Index('ix_key_rotation_verification_code', 'verification_code'),
         Index('ix_key_rotation_expires_at', 'expires_at'),
-        Index('ix_key_rotation_status', 'status', 'created_at'),
+        Index('ix_key_rotation_status', 'status', 'requested_at'),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

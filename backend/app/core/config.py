@@ -144,6 +144,32 @@ class Settings(BaseSettings):
         description="Display name for sender"
     )
 
+    # === PurpleAir API Configuration ===
+    purpleair_api_key: str = Field(
+        default="your-purpleair-api-key-here",
+        description="PurpleAir API key (read access) from https://develop.purpleair.com/"
+    )
+
+    purpleair_write_api_key: str = Field(
+        default="",
+        description="PurpleAir API key with write access (optional, for group management)"
+    )
+
+    purpleair_group_id: str = Field(
+        default="your-group-id-here",
+        description="PurpleAir group ID (optional, set after creating group)"
+    )
+
+    purpleair_polling_interval_minutes: int = Field(
+        default=5,
+        description="How often to poll PurpleAir API (minutes)"
+    )
+
+    purpleair_request_timeout_seconds: int = Field(
+        default=30,
+        description="Timeout for PurpleAir API requests (seconds)"
+    )
+
     # === API Settings ===
     api_v1_prefix: str = Field(
         default="/api/v1",
