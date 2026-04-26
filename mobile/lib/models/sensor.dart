@@ -1,0 +1,55 @@
+/// Sensor model - represents an air quality sensor from PurpleAir
+
+import 'package:mobile/models/reading.dart';
+
+class Sensor {
+  final String id;
+  final int providerSensorId;
+  final String name;
+  final double latitude;
+  final double longitude;
+  final bool isActive;
+  final Reading? latestReading;
+
+  Sensor({
+    required this.id,
+    required this.providerSensorId,
+    required this.name,
+    required this.latitude,
+    required this.longitude,
+    required this.isActive,
+    this.latestReading,
+  });
+
+  // Factory constructor to create from JSON API response
+  factory Sensor.fromJson(Map<String, dynamic> json) {
+    return Sensor(
+      id: json['id'] as String,
+      providerSensorId: json['provider_sensor_id'] as int,
+      name: json['name'] as String,
+      latitude: (json['latitude'] as num).toDouble(),
+      longitude: (json['longitude'] as num).toDouble(),
+      isActive: json['is_active'] as bool? ?? true,
+      latestReading: json['latest_reading'] != null
+          ? Reading.fromJson(json['latest_reading'] as Map<String, dynamic>)
+          : null,
+    );
+  }
+
+  // Convert to JSON
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'provider_sensor_id': providerSensorId,
+      'name': name,
+      'latitude': latitude,
+      'longitude': longitude,
+      'is_active': isActive,
+      'latest_reading': latestReading?.toJson(),
+    };
+  }
+
+  @override
+  String toString() =>
+      'Sensor(id: $id, name: $name, lat: $latitude, lon: $longitude, aqi: ${latestReading?.aqiValue})';
+}

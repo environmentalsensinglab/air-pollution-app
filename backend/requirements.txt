@@ -25,6 +25,7 @@ pydantic-settings>=2.0.0
 # HTTP CLIENT (for PurpleAir API calls)
 # ============================================================================
 httpx>=0.25.0
+requests>=2.31.0  # For utility scripts (add_sensors_to_group.py)
 
 # ============================================================================
 # TASK SCHEDULING & MESSAGE QUEUE

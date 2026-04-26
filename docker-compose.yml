@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: air_db
       POSTGRES_USER: air_user
-      POSTGRES_PASSWORD: air_password
+      POSTGRES_PASSWORD: air_password  # SECURITY: Use strong password in production
     ports:
       - "5433:5432"
     volumes:
@@ -17,6 +17,7 @@ services:
     ports:
       - "6379:6379"
     restart: unless-stopped
+    # SECURITY: For production, add: --requirepass <strong_password>
     command: redis-server --appendonly yes
     volumes:
       - redis_data:/data

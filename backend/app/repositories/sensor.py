@@ -57,6 +57,37 @@ class SensorRepository:
         result = await self.session.execute(select(Sensor))
         return result.scalars().all()
 
+    async def get_all_in_bounds(
+        self,
+        north: float,
+        south: float,
+        east: float,
+        west: float
+    ) -> Sequence[Sensor]:
+        """
+        Get all sensors within a geographic bounding box.
+
+        USED BY: map.py endpoint for geographic queries
+
+        ARGS:
+        - north: Northern latitude boundary
+        - south: Southern latitude boundary
+        - east: Eastern longitude boundary
+        - west: Western longitude boundary
+
+        RETURNS:
+        - List of sensors with latitude/longitude within bounds
+        """
+        result = await self.session.execute(
+            select(Sensor).where(
+                (Sensor.latitude >= south) &
+                (Sensor.latitude <= north) &
+                (Sensor.longitude >= west) &
+                (Sensor.longitude <= east)
+            )
+        )
+        return result.scalars().all()
+
     async def update(self, sensor_id: UUID, data: dict) -> Optional[Sensor]:
         """
         Update a sensor.

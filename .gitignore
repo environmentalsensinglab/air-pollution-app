@@ -5,6 +5,9 @@ __pycache__/
 .venv/
 *.pyc
 .pytest_cache/
+*.egg-info/
+dist/
+build/
 
 # ======================
 # Flutter
@@ -19,19 +22,43 @@ mobile/pubspec.lock
 mobile/android/.gradle/
 mobile/android/local.properties
 
+# iOS
+mobile/ios/Pods/
+mobile/ios/Flutter/Flutter.podspec
+
 # ======================
 # Docker / Env
 # ======================
 .env
+.env.local
+.env.*.local
+backend/.env
+backend/.env.local
 
 # ======================
 # IDE
 # ======================
 .vscode/*
 !.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
 
 # ======================
 # OS
 # ======================
 .DS_Store
 Thumbs.db
+*.log
+
+# ======================
+# Project-Specific
+# ======================
+raw_pull_example/
+backend/logs/
+backend/scripts/sensor_ids_backup.json
+*.db
+.sqlite3
+postgresql_data/
+redis_data/

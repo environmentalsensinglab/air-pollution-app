@@ -154,7 +154,45 @@ class ReadingRepository:
                 (Reading.timestamp == subquery.c.max_timestamp)
             )
         )
-        
+
         result = await self.session.execute(stmt)
         return result.scalars().all()
 
+    async def get_latest_for_sensors(self, sensor_ids: list[UUID]) -> Sequence[Reading]:
+        """
+        Get the most recent reading for a specific list of sensors.
+
+        USED BY: map.py endpoint to get latest readings for sensors in a geographic area
+
+        ARGS:
+        - sensor_ids: List of sensor UUIDs
+
+        RETURNS:
+        - Most recent reading for each sensor in the list
+        """
+        if not sensor_ids:
+            return []
+
+        # Subquery to get max timestamp per sensor
+        subquery = (
+            select(
+                Reading.sensor_id,
+                func.max(Reading.timestamp).label("max_timestamp")
+            )
+            .where(Reading.sensor_id.in_(sensor_ids))
+            .group_by(Reading.sensor_id)
+            .subquery()
+        )
+
+        # Join to get full reading rows
+        stmt = (
+            select(Reading)
+            .join(
+                subquery,
+                (Reading.sensor_id == subquery.c.sensor_id) &
+                (Reading.timestamp == subquery.c.max_timestamp)
+            )
+        )
+
+        result = await self.session.execute(stmt)
+        return result.scalars().all()
