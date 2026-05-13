@@ -27,8 +27,8 @@ class Sensor {
       id: json['id'] as String,
       providerSensorId: json['provider_sensor_id'] as int,
       name: json['name'] as String,
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
+      latitude: (json['lat'] as num).toDouble(),
+      longitude: (json['lon'] as num).toDouble(),
       isActive: json['is_active'] as bool? ?? true,
       latestReading: json['latest_reading'] != null
           ? Reading.fromJson(json['latest_reading'] as Map<String, dynamic>)

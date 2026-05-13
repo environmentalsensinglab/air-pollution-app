@@ -37,11 +37,11 @@ class Reading {
   factory Reading.fromJson(Map<String, dynamic> json) {
     return Reading(
       id: json['id'] as String,
-      sensorId: json['sensor_id'] as String,
+      sensorId: json['sensor_id'] as String? ?? 'unknown',
       timestamp: DateTime.parse(json['timestamp'] as String),
       pm25: (json['pm2_5'] as num? ?? 0).toDouble(),
-      pm25Avg: (json['pm2_5_avg'] as num? ?? 0).toDouble(),
-      aqiValue: json['aqi_value'] as int? ?? 0,
+      pm25Avg: (json['pm2_5'] as num? ?? 0).toDouble(),
+      aqiValue: (json['aqi_value'] as num? ?? 0).toInt(),
       aqiCategory: json['aqi_category'] as String? ?? 'Unknown',
       aqiColor: json['aqi_color'] as String? ?? '#808080',
       temperatureCelsius: json['temperature_c'] != null

@@ -83,7 +83,7 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.core.database import AsyncSessionLocal, async_engine
+from app.core.database import AsyncSessionLocal, engine
 from app.core.purpleair_config import (
     API_REQUEST_TIMEOUT_SECONDS,
     AUTO_CLEANUP_ENABLED,
@@ -213,7 +213,7 @@ class PurpleAirPoller:
 
                         # Look up sensor_id (UUID) from sensor_index
                         sensor = await sensor_repo.get_by_provider_sensor_id(
-                            str(sensor_index)
+                            int(sensor_index)
                         )
                         
                         if not sensor:
@@ -313,15 +313,25 @@ class PurpleAirPoller:
         try:
             response = await self.client.get(url, params=params)
             response.raise_for_status()  # Raises HTTPError on 4xx/5xx
-            
+
             data = response.json()
-            
-            # PurpleAir API wraps members in "members" key
-            members = data.get("members", [])
-            
+
+            # PurpleAir API returns data as array of arrays with field order in "fields" key
+            # Convert to array of objects
+            fields = data.get("fields", [])
+            raw_data = data.get("data", [])
+
+            members = []
+            for row in raw_data:
+                member_obj = {}
+                for i, field_name in enumerate(fields):
+                    if i < len(row):
+                        member_obj[field_name] = row[i]
+                members.append(member_obj)
+
             logger.debug(f"Fetched {len(members)} group members")
             return members
-            
+
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 401:
                 logger.error("401 Unauthorized - Invalid API key")

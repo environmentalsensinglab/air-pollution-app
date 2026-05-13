@@ -1,5 +1,5 @@
 from uuid import UUID
-from typing import Optional
+from typing import Optional, List
 from pydantic import BaseModel, Field
 
 class SensorBase(BaseModel):
@@ -40,6 +40,18 @@ class SensorRead(SensorBase):
     Includes fields that are read-only.
     """
     id: UUID
+
+    class Config:
+        from_attributes = True
+
+
+class SensorWithLatestReading(SensorBase):
+    """
+    Schema for reading a sensor with its latest reading data.
+    Used by mobile app to display current AQI and readings in one request.
+    """
+    id: UUID
+    latest_reading: Optional[dict] = Field(None, description="Latest reading data for this sensor")
 
     class Config:
         from_attributes = True

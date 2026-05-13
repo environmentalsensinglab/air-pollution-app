@@ -233,8 +233,6 @@ SELECTED_FIELDS = ",".join([
     "uptime",            # Minutes since last reboot
     "last_seen",         # Unix timestamp of last reported data
     "confidence",        # Data quality confidence (0-100%)
-    "confidence_a",      # Data quality confidence for Channel A (if available)
-    "confidence_b",      # Data quality confidence for Channel B (if available)
 ])
 
 # ============================================================================

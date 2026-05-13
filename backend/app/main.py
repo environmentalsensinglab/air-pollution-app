@@ -4,6 +4,9 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.requests import Request
+from starlette.responses import Response
 
 from app.core.config import settings
 from app.core.database import engine, Base
@@ -31,6 +34,31 @@ app = FastAPI(
     docs_url="/docs" if settings.debug else None,  # Disable docs in production
     redoc_url="/redoc" if settings.debug else None,
 )
+
+# =============================================================================
+# CORS PREFLIGHT HANDLER MIDDLEWARE - Handle OPTIONS requests early
+# =============================================================================
+class CorsPreflight(BaseHTTPMiddleware):
+    """
+    Custom middleware to handle CORS preflight OPTIONS requests before
+    they reach route handlers with validation.
+    This prevents 400 errors on OPTIONS requests with query parameters.
+    """
+    async def dispatch(self, request: Request, call_next):
+        if request.method == "OPTIONS":
+            # Return 200 OK with CORS headers for any OPTIONS request
+            return Response(
+                status_code=200,
+                headers={
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+                    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Requested-With",
+                    "Access-Control-Max-Age": "3600",
+                }
+            )
+        return await call_next(request)
+
+app.add_middleware(CorsPreflight)
 
 # =============================================================================
 # SECURITY MIDDLEWARE (Order matters - apply from most specific to most general)

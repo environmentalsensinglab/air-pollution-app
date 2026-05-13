@@ -2,7 +2,7 @@
 
 class AppConstants {
   // API Configuration
-  static const String apiBaseUrl = 'http://localhost:8000';
+  static const String apiBaseUrl = 'http://192.168.56.1:8000';
   static const String apiVersion = '/api/v1';
 
   // API Endpoints

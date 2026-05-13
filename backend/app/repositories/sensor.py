@@ -3,6 +3,7 @@ from typing import Optional, List, Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.sensor import Sensor
+from app.models.reading import Reading
 
 class SensorRepository:
     """
@@ -56,6 +57,54 @@ class SensorRepository:
         """
         result = await self.session.execute(select(Sensor))
         return result.scalars().all()
+
+    async def get_all_with_latest_readings(self) -> List[dict]:
+        """
+        Get all sensors with their latest reading data embedded.
+
+        USED BY: Mobile app to display sensors with current AQI in one request.
+
+        RETURNS:
+        - List of dicts with sensor data + latest_reading embedded
+        """
+        # Get ALL sensors
+        sensors_result = await self.session.execute(select(Sensor))
+        sensors = sensors_result.scalars().all()
+
+        response = []
+        for sensor in sensors:
+            sensor_dict = {
+                "id": str(sensor.id),
+                "provider": sensor.provider,
+                "provider_sensor_id": sensor.provider_sensor_id,
+                "name": sensor.name,
+                "lat": sensor.lat,
+                "lon": sensor.lon,
+                "is_active": sensor.is_active,
+                "latest_reading": None
+            }
+
+            # Fetch latest reading for this sensor
+            latest_reading_result = await self.session.execute(
+                select(Reading)
+                .where(Reading.sensor_id == sensor.id)
+                .order_by(Reading.timestamp.desc())
+                .limit(1)
+            )
+            reading = latest_reading_result.scalars().first()
+            if reading:
+                sensor_dict["latest_reading"] = {
+                    "id": str(reading.id),
+                    "timestamp": reading.timestamp.isoformat(),
+                    "pm2_5": reading.pm2_5,
+                    "aqi_value": reading.aqi_value,
+                    "aqi_category": reading.aqi_category,
+                    "aqi_color": reading.aqi_color,
+                }
+
+            response.append(sensor_dict)
+
+        return response
 
     async def get_all_in_bounds(
         self,

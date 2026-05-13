@@ -41,7 +41,7 @@ class ApiClient {
     return url;
   }
 
-  /// Fetch latest readings for all sensors, optionally filtered by bounds
+  /// Fetch all sensors with their latest readings
   Future<List<Sensor>> fetchLatestReadings({
     double? north,
     double? south,
@@ -58,9 +58,10 @@ class ApiClient {
         queryParams['west'] = west.toString();
       }
 
+      // Call /sensors/with-readings endpoint instead of /readings/latest
       final url = _buildUrl(
-        AppConstants.latestReadingsEndpoint,
-        queryParams: queryParams,
+        '/sensors/with-readings',
+        queryParams: queryParams.isNotEmpty ? queryParams : null,
       );
       final response = await _httpClient
           .get(Uri.parse(url), headers: {'Content-Type': 'application/json'})

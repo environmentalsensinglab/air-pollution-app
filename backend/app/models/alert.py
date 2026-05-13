@@ -176,7 +176,7 @@ class SensorAlert(Base):
     )
 
     # === RELATIONSHIPS ===
-    sensor = relationship("Sensor", back_populates="alerts")
+    sensor = relationship("Sensor")
 
     def __repr__(self):
         return (

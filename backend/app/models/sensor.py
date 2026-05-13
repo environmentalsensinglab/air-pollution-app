@@ -24,6 +24,3 @@ class Sensor(Base):
 
     # Establish a one-to-many relationship with the Reading model
     readings = relationship("Reading", back_populates="sensor", cascade="all, delete-orphan")
-
-    # Establish a one-to-many relationship with the SensorAlert model
-    alerts = relationship("SensorAlert", back_populates="sensor", cascade="all, delete-orphan")
