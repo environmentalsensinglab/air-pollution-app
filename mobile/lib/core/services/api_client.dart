@@ -30,15 +30,12 @@ class ApiClient {
     _httpClient = http.Client();
   }
 
-  /// Construct full URL from endpoint
-  String _buildUrl(String endpoint, {Map<String, String>? queryParams}) {
-    String url =
-        '${AppConstants.apiBaseUrl}${AppConstants.apiVersion}$endpoint';
-    if (queryParams != null && queryParams.isNotEmpty) {
-      url +=
-          '?' + queryParams.entries.map((e) => '${e.key}=${e.value}').join('&');
-    }
-    return url;
+  /// Builds a Uri with properly percent-encoded query parameters (handles Unicode).
+  Uri _buildUri(String endpoint, {Map<String, String>? queryParams}) {
+    final base = Uri.parse(
+        '${AppConstants.apiBaseUrl}${AppConstants.apiVersion}$endpoint');
+    if (queryParams == null || queryParams.isEmpty) return base;
+    return base.replace(queryParameters: queryParams);
   }
 
   /// Fetch all sensors with their latest readings
@@ -58,13 +55,12 @@ class ApiClient {
         queryParams['west'] = west.toString();
       }
 
-      // Call /sensors/with-readings endpoint instead of /readings/latest
-      final url = _buildUrl(
+      final uri = _buildUri(
         '/sensors/with-readings',
         queryParams: queryParams.isNotEmpty ? queryParams : null,
       );
       final response = await _httpClient
-          .get(Uri.parse(url), headers: {'Content-Type': 'application/json'})
+          .get(uri, headers: {'Content-Type': 'application/json'})
           .timeout(
             Duration(milliseconds: AppConstants.httpTimeoutMs),
             onTimeout: () => throw ApiException('Request timeout'),
@@ -86,19 +82,15 @@ class ApiClient {
     }
   }
 
-  /// Search for location by name (city, street, coordinates)
+  /// Search for location by name — passes query raw so Uri handles encoding.
   Future<LocationBounds> searchLocation(String query) async {
     try {
-      final Map<String, String> queryParams = {
-        'query': Uri.encodeComponent(query),
-      };
-
-      final url = _buildUrl(
+      final uri = _buildUri(
         AppConstants.mapBoundsEndpoint,
-        queryParams: queryParams,
+        queryParams: {'query': query},
       );
       final response = await _httpClient
-          .get(Uri.parse(url), headers: {'Content-Type': 'application/json'})
+          .get(uri, headers: {'Content-Type': 'application/json'})
           .timeout(
             Duration(milliseconds: AppConstants.httpTimeoutMs),
             onTimeout: () => throw ApiException('Request timeout'),
@@ -128,19 +120,17 @@ class ApiClient {
     required double west,
   }) async {
     try {
-      final Map<String, String> queryParams = {
-        'north': north.toString(),
-        'south': south.toString(),
-        'east': east.toString(),
-        'west': west.toString(),
-      };
-
-      final url = _buildUrl(
+      final uri = _buildUri(
         AppConstants.mapSensorsEndpoint,
-        queryParams: queryParams,
+        queryParams: {
+          'north': north.toString(),
+          'south': south.toString(),
+          'east': east.toString(),
+          'west': west.toString(),
+        },
       );
       final response = await _httpClient
-          .get(Uri.parse(url), headers: {'Content-Type': 'application/json'})
+          .get(uri, headers: {'Content-Type': 'application/json'})
           .timeout(
             Duration(milliseconds: AppConstants.httpTimeoutMs),
             onTimeout: () => throw ApiException('Request timeout'),
@@ -177,16 +167,16 @@ class ApiClient {
       if (startTime != null) {
         queryParams['start_time'] = startTime.toIso8601String();
       }
-
       if (endTime != null) {
         queryParams['end_time'] = endTime.toIso8601String();
       }
 
-      final endpoint = '${AppConstants.readingsEndpoint}/sensor/$sensorId';
-      final url = _buildUrl(endpoint, queryParams: queryParams);
-
+      final uri = _buildUri(
+        '${AppConstants.readingsEndpoint}/sensor/$sensorId',
+        queryParams: queryParams,
+      );
       final response = await _httpClient
-          .get(Uri.parse(url), headers: {'Content-Type': 'application/json'})
+          .get(uri, headers: {'Content-Type': 'application/json'})
           .timeout(
             Duration(milliseconds: AppConstants.httpTimeoutMs),
             onTimeout: () => throw ApiException('Request timeout'),
@@ -211,14 +201,13 @@ class ApiClient {
   /// Health check endpoint
   Future<bool> checkHealth() async {
     try {
-      final url = '${AppConstants.apiBaseUrl}/health';
+      final uri = Uri.parse('${AppConstants.apiBaseUrl}/health');
       final response = await _httpClient
-          .get(Uri.parse(url))
+          .get(uri)
           .timeout(
             Duration(milliseconds: AppConstants.httpTimeoutMs),
             onTimeout: () => throw ApiException('Request timeout'),
           );
-
       return response.statusCode == 200;
     } catch (e) {
       return false;

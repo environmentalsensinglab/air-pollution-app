@@ -157,9 +157,9 @@ class LocationSearchProvider extends ChangeNotifier {
 // ============================================================================
 
 class MapViewProvider extends ChangeNotifier {
-  double _currentLatitude = 40.7128;
-  double _currentLongitude = -74.0060;
-  double _currentZoom = 12.0;
+  double _currentLatitude = 31.8969; // Modi'in, Israel
+  double _currentLongitude = 35.0088;
+  double _currentZoom = 13.0;
 
   double get latitude => _currentLatitude;
   double get longitude => _currentLongitude;
@@ -217,11 +217,11 @@ class MapViewProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Reset to default location
+  /// Reset to default location (Modi'in, Israel)
   void resetToDefault() {
-    _currentLatitude = 40.7128;
-    _currentLongitude = -74.0060;
-    _currentZoom = 12.0;
+    _currentLatitude = 31.8969;
+    _currentLongitude = 35.0088;
+    _currentZoom = 13.0;
     notifyListeners();
   }
 }

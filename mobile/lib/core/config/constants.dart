@@ -2,7 +2,7 @@
 
 class AppConstants {
   // API Configuration
-  static const String apiBaseUrl = 'http://192.168.56.1:8000';
+  static const String apiBaseUrl = 'http://localhost:8000';
   static const String apiVersion = '/api/v1';
 
   // API Endpoints
@@ -17,9 +17,9 @@ class AppConstants {
   static const Duration shortPollingInterval = Duration(seconds: 30);
 
   // Map Configuration
-  static const double defaultMapZoom = 12.0;
-  static const double defaultMapLatitude = 40.7128; // NYC
-  static const double defaultMapLongitude = -74.0060;
+  static const double defaultMapZoom = 13.0;
+  static const double defaultMapLatitude = 31.8969; // Modi'in, Israel
+  static const double defaultMapLongitude = 35.0088;
 
   // AQI Color Codes (from backend)
   static const Map<String, String> aqiColorMap = {
@@ -32,7 +32,7 @@ class AppConstants {
   };
 
   // UI Configuration
-  static const double mapDefaultZoom = 12.0;
+  static const double mapDefaultZoom = 13.0;
   static const double mapMaxZoom = 19.0;
   static const double mapMinZoom = 3.0;
 
