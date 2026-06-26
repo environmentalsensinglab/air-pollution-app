@@ -13,6 +13,58 @@ DEFAULT_LIMIT = 100
 MAX_LIMIT = 1000
 
 
+def serialize_reading(reading: Reading) -> dict:
+    """
+    Serialize a Reading ORM row into the JSON shape the Flutter app consumes.
+
+    Single source of truth so every endpoint that embeds a "latest_reading"
+    (sensors/with-readings, map/sensors-in-bounds) returns the same fields:
+    averages + per-channel A/B values, the cf_1/EPA-corrected PM2.5, and the
+    derived sensor health flag.
+    """
+    if reading is None:
+        return None
+    return {
+        "id": str(reading.id),
+        "sensor_id": str(reading.sensor_id),
+        "timestamp": reading.timestamp.isoformat(),
+        # PM2.5: display the 10-minute window average (what PurpleAir's map
+        # shows) when available, falling back to the real-time atm average. The
+        # per-channel A/B values stay real-time; the EPA-corrected value used
+        # for AQI is exposed separately.
+        "pm2_5": reading.pm2_5_10min if reading.pm2_5_10min is not None else reading.pm2_5,
+        "pm2_5_a": reading.pm2_5_atm_a,
+        "pm2_5_b": reading.pm2_5_atm_b,
+        "pm2_5_atm": reading.pm2_5,
+        "pm2_5_10min": reading.pm2_5_10min,
+        "pm2_5_corrected": reading.pm2_5_corrected,
+        # PM10 / PM1
+        "pm10_0": reading.pm10_0,
+        "pm10_0_a": reading.pm10_0_atm_a,
+        "pm10_0_b": reading.pm10_0_atm_b,
+        "pm1_0": reading.pm1_0,
+        # Weather (average + per channel)
+        "temperature_c": reading.temperature_c,
+        "temperature_a": reading.temperature_a,
+        "temperature_b": reading.temperature_b,
+        "humidity": reading.humidity,
+        "humidity_a": reading.humidity_a,
+        "humidity_b": reading.humidity_b,
+        "pressure": reading.pressure,
+        # AQI
+        "aqi_value": reading.aqi_value,
+        "aqi_category": reading.aqi_category,
+        "aqi_color": reading.aqi_color,
+        # Health / channel diagnostics
+        "channel_disagreement": reading.channel_disagreement,
+        "channel_a_status": reading.channel_a_status,
+        "channel_b_status": reading.channel_b_status,
+        "confidence": reading.confidence,
+        "health_status": reading.health_status,
+        "health_reason": reading.health_reason,
+    }
+
+
 class ReadingRepository:
     """
     Repository for reading data access.
@@ -109,6 +161,20 @@ class ReadingRepository:
         )
         result = await self.session.execute(stmt)
         return result.scalar_one()
+
+    async def get_recent_atm_pm25(self, sensor_id: UUID, since: datetime) -> list[float]:
+        """
+        Return the recent atm PM2.5 averages (column `pm2.5`) for a sensor since
+        a cutoff time. Used to compute the 10-minute window average for AQI.
+        """
+        stmt = (
+            select(Reading.pm2_5)
+            .where(Reading.sensor_id == sensor_id)
+            .where(Reading.timestamp >= since)
+            .order_by(Reading.timestamp.desc())
+        )
+        result = await self.session.execute(stmt)
+        return [row for row in result.scalars().all() if row is not None]
 
     async def get_latest_for_sensor(self, sensor_id: UUID) -> Optional[Reading]:
         """

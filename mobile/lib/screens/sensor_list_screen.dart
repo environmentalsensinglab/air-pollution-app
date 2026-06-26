@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
+import 'package:mobile/l10n/app_localizations.dart';
 
 class SensorListScreen extends StatelessWidget {
   const SensorListScreen({Key? key}) : super(key: key);
@@ -39,11 +40,19 @@ class SensorListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sensor List'),
+        title: Text(t.listTitle),
         centerTitle: true,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: t.language,
+            icon: const Icon(Icons.translate),
+            onPressed: () => context.read<LocaleProvider>().toggle(),
+          ),
+        ],
       ),
       body: Consumer<SensorProvider>(
         builder: (context, sensorProvider, _) {
@@ -59,7 +68,7 @@ class SensorListScreen extends StatelessWidget {
                   Icon(Icons.sensors, size: 48, color: Colors.grey),
                   const SizedBox(height: 16),
                   Text(
-                    'No sensors available',
+                    t.noSensors,
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
                 ],
@@ -138,11 +147,29 @@ class SensorListScreen extends StatelessWidget {
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                               Text(
-                                'PM2.5: ${reading.pm25Avg.toStringAsFixed(1)}',
+                                'PM2.5: ${reading.pm25.toStringAsFixed(1)}',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
                           ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              'PM2.5  A ${reading.pm25A?.toStringAsFixed(1) ?? '—'} / '
+                              'B ${reading.pm25B?.toStringAsFixed(1) ?? '—'}',
+                              style: Theme.of(context).textTheme.labelSmall,
+                            ),
+                          ),
+                          if (reading.healthStatus != 'ok')
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                '⚠ ${reading.healthStatus}'
+                                '${reading.healthReason != null ? ' · ${reading.healthReason}' : ''}',
+                                style: const TextStyle(
+                                    color: Colors.orange, fontSize: 11),
+                              ),
+                            ),
                           if (reading.temperatureCelsius != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),

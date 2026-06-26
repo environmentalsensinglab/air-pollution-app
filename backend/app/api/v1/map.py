@@ -14,7 +14,7 @@ import httpx
 import logging
 
 from app.repositories.sensor import SensorRepository
-from app.repositories.reading import ReadingRepository
+from app.repositories.reading import ReadingRepository, serialize_reading
 from app.core.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
@@ -59,7 +59,9 @@ class BoundsResponse(BaseModel):
 
 @router.get("/bounds", response_model=BoundsResponse, summary="Search location by name")
 async def search_location_bounds(
-    query: str = Query(..., description="City name, street address, or coordinates", min_length=1)
+    query: str = Query(..., description="City name, street address, or coordinates", min_length=1),
+    near_lat: Optional[float] = Query(None, description="Current map center latitude (biases results)"),
+    near_lon: Optional[float] = Query(None, description="Current map center longitude (biases results)"),
 ):
     """
     Search for a location by name and get its geographic bounds.
@@ -83,7 +85,21 @@ async def search_location_bounds(
                 "q": query,
                 "format": "json",
                 "limit": 1,
+                # Bias results toward Hebrew/English names so Hebrew street and
+                # city searches (e.g. "מודיעין") resolve and display correctly.
+                "accept-language": "he,en",
+                "countrycodes": "il",
             }
+            # Prefer results near where the user is currently looking. A small
+            # box (~0.3 deg) around the map center sharply improves street-name
+            # disambiguation; otherwise fall back to an Israel-wide viewbox.
+            if near_lat is not None and near_lon is not None:
+                params["viewbox"] = (
+                    f"{near_lon - 0.3},{near_lat + 0.3},"
+                    f"{near_lon + 0.3},{near_lat - 0.3}"
+                )
+            else:
+                params["viewbox"] = "34.2,33.4,35.9,29.4"
 
             response = await client.get(
                 "https://nominatim.openstreetmap.org/search",
@@ -183,19 +199,11 @@ async def get_sensors_in_bounds(
                         "id": str(s.id),
                         "provider_sensor_id": s.provider_sensor_id,
                         "name": s.name,
-                        "latitude": float(s.latitude),
-                        "longitude": float(s.longitude),
+                        "lat": float(s.lat),
+                        "lon": float(s.lon),
                         "is_active": s.is_active,
                         "latest_reading": (
-                            {
-                                "timestamp": readings_by_sensor[s.id].timestamp.isoformat(),
-                                "pm2_5": float(readings_by_sensor[s.id].pm2_5_avg or 0),
-                                "aqi_value": readings_by_sensor[s.id].aqi_value,
-                                "aqi_category": readings_by_sensor[s.id].aqi_category,
-                                "aqi_color": readings_by_sensor[s.id].aqi_color,
-                                "temperature_c": float(readings_by_sensor[s.id].temperature_c) if readings_by_sensor[s.id].temperature_c else None,
-                                "humidity": float(readings_by_sensor[s.id].humidity) if readings_by_sensor[s.id].humidity else None,
-                            }
+                            serialize_reading(readings_by_sensor[s.id])
                             if s.id in readings_by_sensor
                             else None
                         ),

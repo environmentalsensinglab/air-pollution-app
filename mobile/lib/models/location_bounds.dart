@@ -5,8 +5,8 @@ class LocationBounds {
   final String displayName;
   final double latitude;
   final double longitude;
-  final List<double>?
-  bounds; // [min_lon, min_lat, max_lon, max_lat] from Nominatim
+  // Nominatim boundingbox order: [min_lat, max_lat, min_lon, max_lon].
+  final List<double>? bounds;
 
   LocationBounds({
     required this.query,
@@ -16,24 +16,27 @@ class LocationBounds {
     this.bounds,
   });
 
-  // Get the bounding box coordinates
-  double? get north => bounds != null && bounds!.length > 3 ? bounds![3] : null;
-  double? get south => bounds != null && bounds!.length > 1 ? bounds![1] : null;
-  double? get east => bounds != null && bounds!.length > 2 ? bounds![2] : null;
-  double? get west => bounds != null ? bounds![0] : null;
+  // Map the Nominatim boundingbox order to compass directions.
+  double? get south => bounds != null && bounds!.isNotEmpty ? bounds![0] : null;
+  double? get north => bounds != null && bounds!.length > 1 ? bounds![1] : null;
+  double? get west => bounds != null && bounds!.length > 2 ? bounds![2] : null;
+  double? get east => bounds != null && bounds!.length > 3 ? bounds![3] : null;
 
   // Factory constructor from API response
   factory LocationBounds.fromJson(Map<String, dynamic> json) {
     final boundsRaw = json['bounds'];
     List<double>? bounds;
 
-    if (boundsRaw != null && boundsRaw is List) {
-      bounds = boundsRaw.map((e) => (e as num).toDouble()).toList();
+    if (boundsRaw is List) {
+      // Nominatim returns boundingbox values as strings; be tolerant.
+      bounds = boundsRaw
+          .map((e) => e is num ? e.toDouble() : double.parse(e.toString()))
+          .toList();
     }
 
     return LocationBounds(
       query: json['query'] as String,
-      displayName: json['display_name'] as String,
+      displayName: json['display_name'] as String? ?? '',
       latitude: (json['lat'] as num).toDouble(),
       longitude: (json['lon'] as num).toDouble(),
       bounds: bounds,

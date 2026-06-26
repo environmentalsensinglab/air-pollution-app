@@ -18,6 +18,9 @@ class ReadingBase(BaseModel):
     pm1_0_atm_a: float | None = Field(None, alias="pm1.0_atm_a", example=5.1)
     pm2_5_atm_a: float | None = Field(None, alias="pm2.5_atm_a", example=15.6)
     pm10_0_atm_a: float | None = Field(None, alias="pm10.0_atm_a", example=24.8)
+    pm1_0_cf_1_a: float | None = Field(None, alias="pm1.0_cf_1_a")
+    pm2_5_cf_1_a: float | None = Field(None, alias="pm2.5_cf_1_a")
+    pm10_0_cf_1_a: float | None = Field(None, alias="pm10.0_cf_1_a")
     temperature_a: float | None = Field(None, example=22.3)
     humidity_a: float | None = Field(None, example=44.8)
     pressure_a: float | None = Field(None, example=1012.1)
@@ -32,6 +35,9 @@ class ReadingBase(BaseModel):
     pm1_0_atm_b: float | None = Field(None, alias="pm1.0_atm_b", example=5.3)
     pm2_5_atm_b: float | None = Field(None, alias="pm2.5_atm_b", example=16.0)
     pm10_0_atm_b: float | None = Field(None, alias="pm10.0_atm_b", example=25.4)
+    pm1_0_cf_1_b: float | None = Field(None, alias="pm1.0_cf_1_b")
+    pm2_5_cf_1_b: float | None = Field(None, alias="pm2.5_cf_1_b")
+    pm10_0_cf_1_b: float | None = Field(None, alias="pm10.0_cf_1_b")
     temperature_b: float | None = Field(None, example=22.7)
     humidity_b: float | None = Field(None, example=46.2)
     pressure_b: float | None = Field(None, example=1012.9)
@@ -46,6 +52,11 @@ class ReadingBase(BaseModel):
     pm1_0: float | None = Field(None, alias="pm1.0", example=5.2, description="Average PM1.0 from channels A&B")
     pm2_5: float | None = Field(None, alias="pm2.5", example=15.8, description="Average PM2.5 from channels A&B")
     pm10_0: float | None = Field(None, alias="pm10.0", example=25.1, description="Average PM10.0 from channels A&B")
+    pm1_0_cf_1: float | None = Field(None, alias="pm1.0_cf_1", description="Average CF=1 PM1.0 from channels A&B")
+    pm2_5_cf_1: float | None = Field(None, alias="pm2.5_cf_1", description="Average CF=1 PM2.5 from channels A&B")
+    pm10_0_cf_1: float | None = Field(None, alias="pm10.0_cf_1", description="Average CF=1 PM10.0 from channels A&B")
+    pm2_5_corrected: float | None = Field(None, description="EPA (Barkjohn) humidity-corrected PM2.5 used for AQI")
+    pm2_5_10min: float | None = Field(None, alias="pm2.5_10minute", description="10-minute window average of atm PM2.5 (matches PurpleAir map)")
     temperature_c: float | None = Field(None, example=22.5, description="Average temperature from channels A&B")
     humidity: float | None = Field(None, example=45.5, description="Average humidity from channels A&B")
     pressure: float | None = Field(None, example=1012.5, description="Average pressure from channels A&B")
@@ -75,6 +86,23 @@ class ReadingBase(BaseModel):
         None,
         example=2.5,
         description="Actual percentage difference between channels A and B"
+    )
+    confidence: float | None = Field(
+        None,
+        example=98,
+        description="PurpleAir data-quality confidence (0-100)"
+    )
+
+    # === SENSOR ANOMALY / HEALTH FLAG ===
+    health_status: str | None = Field(
+        None,
+        example="ok",
+        description="Overall sensor health: ok, degraded, stale, offline"
+    )
+    health_reason: str | None = Field(
+        None,
+        example="Channels A/B disagree",
+        description="Short explanation when health_status is not ok"
     )
 
     # === AQI FIELDS ===

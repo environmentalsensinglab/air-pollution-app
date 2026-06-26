@@ -41,23 +41,12 @@ class PollingService {
     );
   }
 
-  /// Fetch sensor data based on current location or all sensors
+  /// Fetch sensor data. Always fetches ALL sensors (not the current search
+  /// bbox): searching a street whose bbox contains no sensors would otherwise
+  /// replace the list with an empty one on every poll, clearing the map.
   Future<void> _fetchSensorData() async {
     try {
-      final bounds = locationSearchProvider?.getCurrentBounds();
-
-      if (bounds != null) {
-        // Fetch sensors within current search bounds
-        await sensorProvider.fetchSensorsInBounds(
-          north: bounds['north']!,
-          south: bounds['south']!,
-          east: bounds['east']!,
-          west: bounds['west']!,
-        );
-      } else {
-        // Fetch all latest readings
-        await sensorProvider.fetchLatestReadings();
-      }
+      await sensorProvider.fetchLatestReadings();
 
       debugPrint(
         'Polling successful: ${sensorProvider.sensors.length} sensors updated',

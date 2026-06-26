@@ -1,11 +1,14 @@
-/// Home Screen - Main navigation with tabs for Map, List, About
+// Home Screen - Main navigation with tabs for Map, Sensors, Table, Graphs, About
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/services/polling_service.dart';
+import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/screens/map_screen.dart';
 import 'package:mobile/screens/sensor_list_screen.dart';
+import 'package:mobile/screens/table_screen.dart';
+import 'package:mobile/screens/graphs_screen.dart';
 import 'package:mobile/screens/about_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -49,22 +52,37 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
-        children: const [MapScreen(), SensorListScreen(), AboutScreen()],
+        children: const [
+          MapScreen(),
+          SensorListScreen(),
+          TableScreen(),
+          GraphsScreen(),
+          AboutScreen(),
+        ],
       ),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
+        type: BottomNavigationBarType.fixed,
         onTap: (index) {
           setState(() {
             _selectedIndex = index;
           });
         },
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.map), label: 'Map'),
-          BottomNavigationBarItem(icon: Icon(Icons.list), label: 'List'),
-          BottomNavigationBarItem(icon: Icon(Icons.info), label: 'About'),
+        items: [
+          BottomNavigationBarItem(
+              icon: const Icon(Icons.map), label: t.navMap),
+          BottomNavigationBarItem(
+              icon: const Icon(Icons.sensors), label: t.navList),
+          BottomNavigationBarItem(
+              icon: const Icon(Icons.table_chart), label: t.navTable),
+          BottomNavigationBarItem(
+              icon: const Icon(Icons.show_chart), label: t.navGraphs),
+          BottomNavigationBarItem(
+              icon: const Icon(Icons.info), label: t.navAbout),
         ],
       ),
     );

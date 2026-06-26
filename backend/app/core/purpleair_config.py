@@ -187,6 +187,12 @@ SELECTED_FIELDS = ",".join([
     "pm2.5_atm",         # Average PM2.5 (A+B, excluding downgraded channels)
     "pm10.0_atm",        # Average PM10.0 (A+B, excluding downgraded channels)
 
+    # NOTE on AQI input: PurpleAir's map applies the US EPA (Barkjohn) correction
+    # to the *10-minute averaged ATM* PM2.5, NOT the real-time value. The Groups
+    # /members endpoint does NOT provide pre-averaged (pm2.5_10minute) fields, so
+    # we request only the real-time atm values above and compute the 10-minute
+    # window average ourselves from recent stored readings (see purpleair_poller).
+
     # === ENVIRONMENTAL SENSORS - DUAL CHANNEL ===
     # Channel A environmental data
     "temperature_a",     # Temperature in °F from Channel A (convert if needed)

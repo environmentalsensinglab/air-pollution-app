@@ -76,7 +76,7 @@ A: Different use cases need different retention:
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import httpx
@@ -104,7 +104,8 @@ from app.models.sensor import Sensor
 from app.repositories.reading import ReadingRepository
 from app.repositories.sensor import SensorRepository
 from app.schemas.reading import ReadingCreate
-from app.services.aqi import calculate_aqi, get_aqi_color
+from app.services.aqi import AQIAlgorithm, apply_epa_correction, calculate_aqi, get_aqi_color
+from app.services.sensor_health import assess_sensor_health
 
 # Setup logging
 logger = logging.getLogger(__name__)
@@ -132,10 +133,13 @@ class PurpleAirPoller:
     def __init__(self):
         """Initialize HTTP client with PurpleAir auth headers"""
         # WHY persistent client: Reuses TCP connections, faster requests
+        # NOTE: http2 is intentionally OFF. Enabling it requires the optional
+        # 'h2' package; without it httpx raises ImportError at construction,
+        # which previously crashed every poll before any API call was made.
+        # HTTP/1.1 is perfectly fine for this workload.
         self.client = httpx.AsyncClient(
             headers={"X-API-Key": PURPLEAIR_API_KEY},
             timeout=API_REQUEST_TIMEOUT_SECONDS,
-            http2=True,  # HTTP/2 for better performance
         )
 
     async def poll_all_monitored_sensors(self) -> dict:
@@ -170,7 +174,7 @@ class PurpleAirPoller:
             "inserted": 0,
             "failed": 0,
             "errors": [],
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
         # === Validation ===
@@ -199,6 +203,7 @@ class PurpleAirPoller:
                 # === Step 2: Parse Members & Lookup Sensor IDs ===
                 readings_to_insert = []
                 sensor_repo = SensorRepository(session)
+                reading_repo = ReadingRepository(session)
 
                 for member in members:
                     try:
@@ -215,19 +220,47 @@ class PurpleAirPoller:
                         sensor = await sensor_repo.get_by_provider_sensor_id(
                             int(sensor_index)
                         )
-                        
+
                         if not sensor:
-                            logger.warning(
-                                f"Sensor {sensor_index} not found in DB "
-                                f"(not yet added to Sensors table)"
+                            # Auto-register the sensor from the live group member
+                            # data so the DB stays in sync with PurpleAir group
+                            # membership (instead of silently skipping it).
+                            lat = member.get("latitude")
+                            lon = member.get("longitude")
+                            if lat is None or lon is None:
+                                logger.warning(
+                                    f"Sensor {sensor_index} has no lat/lon; skipping"
+                                )
+                                results["failed"] += 1
+                                continue
+                            sensor = await sensor_repo.create({
+                                "provider": "PurpleAir",
+                                "provider_sensor_id": int(sensor_index),
+                                "name": member.get("name") or f"Sensor {sensor_index}",
+                                "lat": float(lat),
+                                "lon": float(lon),
+                                "is_active": True,
+                            })
+                            logger.info(
+                                f"Auto-registered new sensor {sensor_index} "
+                                f"({member.get('name')})"
                             )
-                            results["failed"] += 1
-                            continue
 
                         # Parse member data into ReadingCreate
                         reading = self._parse_purpleair_response(
                             member, sensor.id
                         )
+                        # Refine AQI using the 10-minute window average of atm
+                        # PM2.5 from recent readings (matches PurpleAir's map).
+                        # Never let this optional refinement drop a reading — keep
+                        # the provisional AQI if the window query fails.
+                        try:
+                            await self._finalize_window_aqi(reading)
+                        except Exception as e:
+                            logger.warning(
+                                f"Window-average AQI failed for sensor "
+                                f"{sensor_index}, using provisional: {e}"
+                            )
                         readings_to_insert.append(reading)
 
                     except Exception as e:
@@ -243,7 +276,6 @@ class PurpleAirPoller:
                 # === Step 3: Bulk Insert ===
                 if readings_to_insert:
                     try:
-                        reading_repo = ReadingRepository(session)
                         inserted = await reading_repo.create_bulk(
                             readings_to_insert
                         )
@@ -366,7 +398,7 @@ class PurpleAirPoller:
         - Failure here doesn't stop data ingestion
         """
         async with AsyncSessionLocal() as session:
-            cutoff_date = datetime.utcnow() - timedelta(
+            cutoff_date = datetime.now(timezone.utc) - timedelta(
                 days=DATA_RETENTION_DAYS
             )
             
@@ -489,28 +521,45 @@ class PurpleAirPoller:
                     )
 
         # === STEP 6: Calculate Averages ===
-        # Use simple average approach as specified by user
-        pm1_0_avg = self._calculate_average(pm1_0_atm_a, pm1_0_atm_b, channel_a_status, channel_b_status)
-        pm2_5_avg = self._calculate_average(pm2_5_atm_a, pm2_5_atm_b, channel_a_status, channel_b_status)
-        pm10_0_avg = self._calculate_average(pm10_0_atm_a, pm10_0_atm_b, channel_a_status, channel_b_status)
-        temperature_avg = self._calculate_average(temperature_a, temperature_b, channel_a_status, channel_b_status)
-        humidity_avg = self._calculate_average(humidity_a, humidity_b, channel_a_status, channel_b_status)
-        pressure_avg = self._calculate_average(pressure_a, pressure_b, channel_a_status, channel_b_status)
+        # Prefer PurpleAir's OWN combined field (e.g. "pm2.5_atm") over a naive
+        # (A+B)/2: when one channel is degraded, PurpleAir's combined value
+        # reflects their confidence handling, which is what the website shows.
+        # Fall back to our channel average only if the combined field is absent.
+        pm1_0_avg = self._combined_or_avg(api_data.get("pm1.0_atm"), pm1_0_atm_a, pm1_0_atm_b, channel_a_status, channel_b_status)
+        pm2_5_avg = self._combined_or_avg(api_data.get("pm2.5_atm"), pm2_5_atm_a, pm2_5_atm_b, channel_a_status, channel_b_status)
+        pm10_0_avg = self._combined_or_avg(api_data.get("pm10.0_atm"), pm10_0_atm_a, pm10_0_atm_b, channel_a_status, channel_b_status)
 
-        # === STEP 7: Calculate AQI from Average PM2.5 ===
-        aqi_value = None
-        aqi_category = None
-        aqi_color = None
+        # Combined "temperature" is in °F; convert to °C if present.
+        temperature_combined_f = api_data.get("temperature")
+        temperature_combined = (
+            (temperature_combined_f - 32) * 5 / 9 if temperature_combined_f is not None else None
+        )
+        temperature_avg = self._combined_or_avg(temperature_combined, temperature_a, temperature_b, channel_a_status, channel_b_status)
+        humidity_avg = self._combined_or_avg(api_data.get("humidity"), humidity_a, humidity_b, channel_a_status, channel_b_status)
+        pressure_avg = self._combined_or_avg(api_data.get("pressure"), pressure_a, pressure_b, channel_a_status, channel_b_status)
 
-        if pm2_5_avg is not None:
-            try:
-                algorithm = get_aqi_algorithm()
-                aqi_value, aqi_category_enum = calculate_aqi(pm2_5_avg, algorithm)
-                aqi_category = aqi_category_enum.value  # Convert enum to string
-                aqi_color = get_aqi_color(aqi_value)
-            except Exception as e:
-                # AQI calculation failed - log but don't fail the reading
-                logger.warning(f"AQI calculation failed for PM2.5={pm2_5_avg}: {e}")
+        # === STEP 7: Provisional AQI from the real-time atm average ===
+        # AQI is computed from the RAW atm PM2.5 (no correction) — that's what
+        # the PurpleAir site shows. The site uses a 10-minute AVERAGE of atm
+        # PM2.5; the Groups /members API only gives real-time values, so we
+        # refine this with the 10-min window average in the polling loop (which
+        # has DB access). This single-reading value is a safe fallback.
+        aqi_value, aqi_category, aqi_color, pm2_5_corrected = self._compute_aqi(
+            pm2_5_avg, humidity_avg
+        )
+
+        # === STEP 7b: Derive overall sensor health / anomaly flag ===
+        confidence = api_data.get("confidence")
+        last_seen = api_data.get("last_seen")
+        health_status, health_reason = assess_sensor_health(
+            channel_a_status=channel_a_status,
+            channel_b_status=channel_b_status,
+            channel_disagreement=channel_disagreement,
+            channel_disagreement_percent=channel_disagreement_percent,
+            confidence=confidence,
+            last_seen=last_seen,
+            polling_interval_seconds=POLLING_INTERVAL_SECONDS,
+        )
 
         # === STEP 8: Extract Particle Counts (Channel A) ===
         pm0_3_um_count_a = api_data.get("0.3_um_count_a")
@@ -538,7 +587,7 @@ class PurpleAirPoller:
 
         # Create Reading object with all dual-channel fields
         reading_data = ReadingCreate(
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             sensor_id=sensor_id,  # Already looked up UUID
 
             # === CHANNEL A DATA ===
@@ -573,6 +622,8 @@ class PurpleAirPoller:
             pm1_0=pm1_0_avg,
             pm2_5=pm2_5_avg,
             pm10_0=pm10_0_avg,
+            pm2_5_10min=None,  # filled with the 10-min window average in the loop
+            pm2_5_corrected=pm2_5_corrected,
             temperature_c=temperature_avg,
             humidity=humidity_avg,
             pressure=pressure_avg,
@@ -588,6 +639,9 @@ class PurpleAirPoller:
             channel_b_status=channel_b_status,
             channel_disagreement=channel_disagreement,
             channel_disagreement_percent=channel_disagreement_percent,
+            confidence=confidence,
+            health_status=health_status,
+            health_reason=health_reason,
 
             # === AQI (calculated from average PM2.5) ===
             aqi_value=aqi_value,
@@ -647,6 +701,80 @@ class PurpleAirPoller:
 
         # All checks passed
         return "healthy"
+
+    def _compute_aqi(self, pm2_5_base: Optional[float], humidity: Optional[float]):
+        """
+        Compute (aqi_value, aqi_category, aqi_color, pm2_5_corrected) from a
+        base PM2.5 (µg/m³).
+
+        IMPORTANT: validated against the PurpleAir site (see compare notebook),
+        the AQI is computed from the RAW atm PM2.5 with NO humidity correction —
+        that is what the site shows. The Barkjohn-corrected value is still
+        computed and stored for reference/diagnostics, but is NOT fed into AQI.
+        """
+        if pm2_5_base is None:
+            return None, None, None, None
+        algorithm = get_aqi_algorithm()
+        # Kept for reference only (not used for AQI).
+        pm2_5_corrected = (
+            apply_epa_correction(pm2_5_base, humidity)
+            if algorithm == AQIAlgorithm.US_EPA else None
+        )
+        try:
+            aqi_value, aqi_category_enum = calculate_aqi(pm2_5_base, algorithm)
+            return aqi_value, aqi_category_enum.value, get_aqi_color(aqi_value), pm2_5_corrected
+        except Exception as e:
+            logger.warning(f"AQI calculation failed for PM2.5={pm2_5_base}: {e}")
+            return None, None, None, pm2_5_corrected
+
+    async def _finalize_window_aqi(self, reading) -> None:
+        """
+        Replace the provisional (single-reading) AQI with one based on the
+        10-minute window average of atm PM2.5, matching PurpleAir's map.
+
+        PurpleAir's site shows the AQI of the ~10-minute average of RAW atm
+        PM2.5 (no humidity correction). The Groups /members API has no
+        pre-averaged field, so we average the recent stored atm readings
+        (column `pm2_5`) together with this new reading, then recompute the AQI
+        from that average.
+
+        Uses its OWN session so a read failure can't poison the insert's
+        transaction.
+        """
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=10)
+        async with AsyncSessionLocal() as read_session:
+            repo = ReadingRepository(read_session)
+            recent = await repo.get_recent_atm_pm25(reading.sensor_id, cutoff)
+
+        samples = [v for v in recent if v is not None]
+        if reading.pm2_5 is not None:
+            samples.append(reading.pm2_5)
+        if not samples:
+            return  # nothing to average; keep the provisional value
+
+        window_avg = sum(samples) / len(samples)
+        reading.pm2_5_10min = window_avg
+        aqi_value, aqi_category, aqi_color, pm2_5_corrected = self._compute_aqi(
+            window_avg, reading.humidity
+        )
+        if aqi_value is not None:
+            reading.aqi_value = aqi_value
+            reading.aqi_category = aqi_category
+            reading.aqi_color = aqi_color
+        reading.pm2_5_corrected = pm2_5_corrected
+
+    def _combined_or_avg(
+        self, combined: Optional[float],
+        value_a: Optional[float], value_b: Optional[float],
+        status_a: str, status_b: str,
+    ) -> Optional[float]:
+        """
+        Use PurpleAir's combined field value when present (matches the website),
+        otherwise fall back to our own channel average.
+        """
+        if combined is not None:
+            return combined
+        return self._calculate_average(value_a, value_b, status_a, status_b)
 
     def _calculate_average(
         self, value_a: Optional[float], value_b: Optional[float],

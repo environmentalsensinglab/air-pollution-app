@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.sensor import Sensor
 from app.models.reading import Reading
+from app.repositories.reading import serialize_reading
 
 class SensorRepository:
     """
@@ -93,14 +94,7 @@ class SensorRepository:
             )
             reading = latest_reading_result.scalars().first()
             if reading:
-                sensor_dict["latest_reading"] = {
-                    "id": str(reading.id),
-                    "timestamp": reading.timestamp.isoformat(),
-                    "pm2_5": reading.pm2_5,
-                    "aqi_value": reading.aqi_value,
-                    "aqi_category": reading.aqi_category,
-                    "aqi_color": reading.aqi_color,
-                }
+                sensor_dict["latest_reading"] = serialize_reading(reading)
 
             response.append(sensor_dict)
 
@@ -129,10 +123,10 @@ class SensorRepository:
         """
         result = await self.session.execute(
             select(Sensor).where(
-                (Sensor.latitude >= south) &
-                (Sensor.latitude <= north) &
-                (Sensor.longitude >= west) &
-                (Sensor.longitude <= east)
+                (Sensor.lat >= south) &
+                (Sensor.lat <= north) &
+                (Sensor.lon >= west) &
+                (Sensor.lon <= east)
             )
         )
         return result.scalars().all()

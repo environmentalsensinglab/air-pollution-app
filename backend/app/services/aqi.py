@@ -101,18 +101,21 @@ class AQIBreakpoint:
 
 
 # =============================================================================
-# US EPA BREAKPOINTS (PM2.5, 24-hour average)
+# US EPA BREAKPOINTS (PM2.5)
 # =============================================================================
-# Source: https://www.epa.gov/sites/default/files/2016-04/documents/2012_aqi_factsheet.pdf
-# Updated 2024 breakpoints per EPA revision
+# Source: EPA Technical Assistance Document for the Reporting of Daily Air
+# Quality (2024 revision, effective May 6 2024). These are the breakpoints
+# PurpleAir's "US EPA" conversion uses, so matching them here is required to
+# reproduce the values shown on the PurpleAir map.
+# NOTE: the "Good" ceiling dropped from 12.0 -> 9.0 in the 2024 revision.
 
 US_EPA_PM25_BREAKPOINTS: Tuple[AQIBreakpoint, ...] = (
-    AQIBreakpoint(0.0, 12.0, 0, 50, AQICategory.GOOD),
-    AQIBreakpoint(12.1, 35.4, 51, 100, AQICategory.MODERATE),
+    AQIBreakpoint(0.0, 9.0, 0, 50, AQICategory.GOOD),
+    AQIBreakpoint(9.1, 35.4, 51, 100, AQICategory.MODERATE),
     AQIBreakpoint(35.5, 55.4, 101, 150, AQICategory.UNHEALTHY_SENSITIVE),
-    AQIBreakpoint(55.5, 150.4, 151, 200, AQICategory.UNHEALTHY),
-    AQIBreakpoint(150.5, 250.4, 201, 300, AQICategory.VERY_UNHEALTHY),
-    AQIBreakpoint(250.5, 500.4, 301, 500, AQICategory.HAZARDOUS),
+    AQIBreakpoint(55.5, 125.4, 151, 200, AQICategory.UNHEALTHY),
+    AQIBreakpoint(125.5, 225.4, 201, 300, AQICategory.VERY_UNHEALTHY),
+    AQIBreakpoint(225.5, 500.4, 301, 500, AQICategory.HAZARDOUS),
 )
 
 # =============================================================================
@@ -136,6 +139,59 @@ EU_PM25_BREAKPOINTS: Tuple[AQIBreakpoint, ...] = (
     # Beyond EU scale → Hazardous
     AQIBreakpoint(75.1, 500.0, 301, 500, AQICategory.HAZARDOUS),
 )
+
+
+# =============================================================================
+# US EPA (BARKJOHN) PURPLEAIR CORRECTION
+# =============================================================================
+# WHY: PurpleAir's "US EPA" conversion (the default shown on map.purpleair.com)
+#      does NOT feed raw PM2.5 into the AQI formula. It first applies the
+#      Barkjohn et al. (2021) correction to the cf_1 PM2.5 using relative
+#      humidity. Skipping this is why our AQI differed from the website.
+#
+# INPUT:  pm_cf1  = PurpleAir cf_1 PM2.5 (NOT the "atm" variant), µg/m³
+#         humidity = relative humidity, %
+# OUTPUT: corrected ("EPA") PM2.5 in µg/m³, to be fed into calculate_aqi_epa.
+#
+# This is the extended piecewise form used by the EPA AirNow Fire & Smoke map.
+
+
+def apply_epa_correction(pm_cf1: Optional[float], humidity: Optional[float]) -> Optional[float]:
+    """
+    Apply the US EPA (Barkjohn 2021) PurpleAir correction to a cf_1 PM2.5 value.
+
+    Returns the corrected PM2.5 (µg/m³), or None if inputs are unusable.
+    Requires humidity; without it the EPA correction cannot be reproduced, so
+    callers should fall back to the raw value in that case.
+    """
+    if pm_cf1 is None or humidity is None or pm_cf1 < 0:
+        return None
+
+    pa = pm_cf1
+    rh = humidity
+
+    if pa < 30:
+        corrected = 0.524 * pa - 0.0862 * rh + 5.75
+    elif pa < 50:
+        # Blend between the <30 and 30-50 slopes
+        f = pa / 20.0 - 3.0 / 2.0
+        corrected = (0.786 * f + 0.524 * (1 - f)) * pa - 0.0862 * rh + 5.75
+    elif pa < 210:
+        corrected = 0.786 * pa - 0.0862 * rh + 5.75
+    elif pa < 260:
+        f = pa / 50.0 - 21.0 / 5.0
+        corrected = (
+            (0.69 * f + 0.786 * (1 - f)) * pa
+            - 0.0862 * rh * (1 - f)
+            + 2.966 * f
+            + 5.75 * (1 - f)
+            + 8.84e-4 * (pa ** 2) * f
+        )
+    else:
+        corrected = 2.966 + 0.69 * pa + 8.84e-4 * (pa ** 2)
+
+    # Correction can dip slightly negative at very clean/low-RH conditions
+    return max(corrected, 0.0)
 
 
 # =============================================================================

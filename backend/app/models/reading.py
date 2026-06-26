@@ -74,6 +74,11 @@ class Reading(Base):
     pm2_5_atm_a = Column("pm2.5_atm_a", Float, nullable=True)
     pm10_0_atm_a = Column("pm10.0_atm_a", Float, nullable=True)
 
+    # CF=1 PM (μg/m³) from Channel A - input to the US EPA AQI correction
+    pm1_0_cf_1_a = Column("pm1.0_cf_1_a", Float, nullable=True)
+    pm2_5_cf_1_a = Column("pm2.5_cf_1_a", Float, nullable=True)
+    pm10_0_cf_1_a = Column("pm10.0_cf_1_a", Float, nullable=True)
+
     # Weather data from Channel A
     # Temperature stored in Celsius (converted from Fahrenheit)
     temperature_a = Column(Float, nullable=True)
@@ -96,6 +101,11 @@ class Reading(Base):
     pm2_5_atm_b = Column("pm2.5_atm_b", Float, nullable=True)
     pm10_0_atm_b = Column("pm10.0_atm_b", Float, nullable=True)
 
+    # CF=1 PM (μg/m³) from Channel B - input to the US EPA AQI correction
+    pm1_0_cf_1_b = Column("pm1.0_cf_1_b", Float, nullable=True)
+    pm2_5_cf_1_b = Column("pm2.5_cf_1_b", Float, nullable=True)
+    pm10_0_cf_1_b = Column("pm10.0_cf_1_b", Float, nullable=True)
+
     # Weather data from Channel B
     # Temperature stored in Celsius (converted from Fahrenheit)
     temperature_b = Column(Float, nullable=True)
@@ -116,8 +126,22 @@ class Reading(Base):
     # Simple averages when both channels are healthy: (A + B) / 2
     # Uses single channel value when other is missing/error
     pm1_0 = Column("pm1.0", Float, nullable=True)  # Average PM1.0
-    pm2_5 = Column("pm2.5", Float, nullable=True)  # Average PM2.5 (used for AQI)
+    pm2_5 = Column("pm2.5", Float, nullable=True)  # Average PM2.5 (raw atm avg)
     pm10_0 = Column("pm10.0", Float, nullable=True)  # Average PM10.0
+
+    # Average CF=1 PM2.5 (A+B) and the EPA-corrected PM2.5 used for AQI.
+    # pm2_5_cf_1 is the raw cf_1 average; pm2_5_corrected is after the
+    # Barkjohn humidity correction (this is what AQI is computed from for US EPA).
+    pm1_0_cf_1 = Column("pm1.0_cf_1", Float, nullable=True)
+    pm2_5_cf_1 = Column("pm2.5_cf_1", Float, nullable=True)
+    pm10_0_cf_1 = Column("pm10.0_cf_1", Float, nullable=True)
+    pm2_5_corrected = Column(Float, nullable=True)
+
+    # 10-minute window average of atm PM2.5, computed by us from recent readings
+    # (the Groups /members API has no pre-averaged field). This is the value
+    # PurpleAir's map feeds into the EPA correction, so it is BOTH the AQI input
+    # and the value we display (so the app's PM2.5 matches the website).
+    pm2_5_10min = Column("pm2.5_10minute", Float, nullable=True)
 
     # Weather averages
     temperature_c = Column(Float, nullable=True)
@@ -142,6 +166,15 @@ class Reading(Base):
 
     # Additional health metrics
     channel_disagreement_percent = Column(Float, nullable=True)  # Actual percentage difference
+
+    # PurpleAir data-quality confidence (0-100) for this reading
+    confidence = Column(Float, nullable=True)
+
+    # === SENSOR ANOMALY / HEALTH FLAG ===
+    # Derived overall status for the frontend: "ok" | "degraded" | "stale" | "offline"
+    # (see app/services/sensor_health.py). health_reason holds a short explanation.
+    health_status = Column(String(20), nullable=True, default="ok", index=True)
+    health_reason = Column(String(200), nullable=True)
 
     # === AQI (Air Quality Index) ===
     # Calculated from PM2.5 average using configured algorithm (US EPA or EU)

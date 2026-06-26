@@ -83,11 +83,22 @@ class ApiClient {
   }
 
   /// Search for location by name — passes query raw so Uri handles encoding.
-  Future<LocationBounds> searchLocation(String query) async {
+  /// [nearLat]/[nearLon] (the current map center) bias results toward what the
+  /// user is looking at, so a street name resolves to the nearby city.
+  Future<LocationBounds> searchLocation(
+    String query, {
+    double? nearLat,
+    double? nearLon,
+  }) async {
     try {
+      final params = {'query': query};
+      if (nearLat != null && nearLon != null) {
+        params['near_lat'] = nearLat.toString();
+        params['near_lon'] = nearLon.toString();
+      }
       final uri = _buildUri(
         AppConstants.mapBoundsEndpoint,
-        queryParams: {'query': query},
+        queryParams: params,
       );
       final response = await _httpClient
           .get(uri, headers: {'Content-Type': 'application/json'})
@@ -183,8 +194,12 @@ class ApiClient {
           );
 
       if (response.statusCode == 200) {
-        final List<dynamic> data = json.decode(response.body);
-        return data
+        // /readings/sensor/{id} returns a PaginatedReadings object: {items, total, ...}
+        final decoded = json.decode(response.body);
+        final List<dynamic> items = decoded is Map<String, dynamic>
+            ? (decoded['items'] as List<dynamic>? ?? [])
+            : (decoded as List<dynamic>);
+        return items
             .map((item) => Reading.fromJson(item as Map<String, dynamic>))
             .toList();
       } else {
