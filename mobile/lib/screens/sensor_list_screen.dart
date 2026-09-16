@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/widgets/sensor_detail_sheet.dart';
 
 class SensorListScreen extends StatelessWidget {
   const SensorListScreen({Key? key}) : super(key: key);
@@ -108,7 +109,8 @@ class SensorListScreen extends StatelessWidget {
                       leading: Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: _hexToColor(reading.aqiColor).withOpacity(0.2),
+                          color: _hexToColor(reading.aqiColor)
+                              .withValues(alpha: 0.2),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -189,27 +191,9 @@ class SensorListScreen extends StatelessWidget {
                         ],
                       ),
                       isThreeLine: true,
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.location_on, color: Colors.blue, size: 20),
-                          const SizedBox(height: 4),
-                          Text(
-                            'View',
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ],
-                      ),
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              '${sensor.name}: ${reading.aqiCategory} (${reading.aqiValue})',
-                            ),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      },
+                      trailing: const Icon(Icons.chevron_right,
+                          color: Colors.grey),
+                      onTap: () => showSensorDetailSheet(context, sensor),
                     ),
                   ),
                 );

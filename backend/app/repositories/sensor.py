@@ -3,8 +3,7 @@ from typing import Optional, List, Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.sensor import Sensor
-from app.models.reading import Reading
-from app.repositories.reading import serialize_reading
+from app.repositories.reading import ReadingRepository, serialize_reading
 
 class SensorRepository:
     """
@@ -65,12 +64,20 @@ class SensorRepository:
 
         USED BY: Mobile app to display sensors with current AQI in one request.
 
+        PERFORMANCE: Two queries total regardless of sensor count (previously
+        N+1: one query for sensors, then one per-sensor query for its latest
+        reading). Reuses ReadingRepository.get_latest_for_all_sensors(), which
+        already does this correctly via a single window-function JOIN.
+
         RETURNS:
         - List of dicts with sensor data + latest_reading embedded
         """
-        # Get ALL sensors
         sensors_result = await self.session.execute(select(Sensor))
         sensors = sensors_result.scalars().all()
+
+        reading_repo = ReadingRepository(self.session)
+        latest_readings = await reading_repo.get_latest_for_all_sensors()
+        readings_by_sensor = {r.sensor_id: r for r in latest_readings}
 
         response = []
         for sensor in sensors:
@@ -82,20 +89,11 @@ class SensorRepository:
                 "lat": sensor.lat,
                 "lon": sensor.lon,
                 "is_active": sensor.is_active,
-                "latest_reading": None
+                "latest_reading": None,
             }
-
-            # Fetch latest reading for this sensor
-            latest_reading_result = await self.session.execute(
-                select(Reading)
-                .where(Reading.sensor_id == sensor.id)
-                .order_by(Reading.timestamp.desc())
-                .limit(1)
-            )
-            reading = latest_reading_result.scalars().first()
+            reading = readings_by_sensor.get(sensor.id)
             if reading:
                 sensor_dict["latest_reading"] = serialize_reading(reading)
-
             response.append(sensor_dict)
 
         return response

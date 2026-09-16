@@ -1,12 +1,12 @@
 """
-PurpleAir Real-Time Polling Service (Groups API)
+PurpleAir Real-Time Polling Service (Bounding-Box Query)
 
 🎯 WHAT THIS DOES:
 
-Fetches real-time air quality data from PurpleAir Groups API for all monitored
-sensors and stores it in the database.
+Fetches real-time air quality data for every outdoor PurpleAir sensor inside
+a configured lat/lon rectangle and stores it in the database.
 
-ONE LINE: "Every 5 minutes: fetch all group members from PurpleAir, store data, auto-cleanup 7 days"
+ONE LINE: "Every 5 minutes: fetch every sensor in the configured area from PurpleAir, store data, auto-cleanup 30 days"
 
 🎯 HOW IT WORKS:
 
@@ -14,29 +14,34 @@ Celery Beat (scheduler) → Every 5 minutes (configurable)
     ↓
 poll_all_monitored_sensors() → Start polling cycle
     ↓
-GROUPS API: GET /v1/groups/{PURPLEAIR_MONITORING_GROUP_ID}/members?fields=...
+GET /v1/sensors?nwlat=...&nwlng=...&selat=...&selng=...&location_type=0&fields=...
     ↓
-PurpleAir returns: [
-  {"sensor_index": 12345, "name": "Downtown", "pm2.5": 15.8, ...},
-  {"sensor_index": 67890, "name": "Uptown", "pm2.5": 18.2, ...},
+PurpleAir returns every outdoor sensor inside the box: [
+  {"sensor_index": 12345, "name": "Downtown", "pm2.5_atm": 15.8, ...},
+  {"sensor_index": 67890, "name": "Uptown", "pm2.5_atm": 18.2, ...},
   ...
 ]
     ↓
-1. Parse: Each member JSON → ReadingCreate object
-2. Lookup: Convert sensor_index → sensor_id (UUID) from Sensor table
+1. Parse: Each sensor JSON → ReadingCreate object
+2. Lookup/auto-register: sensor_index → sensor_id (UUID), creating a new
+   Sensor row automatically if this is the first time we've seen it
 3. Insert: Bulk insert all readings
-4. Cleanup: Delete readings older than 7 days (configurable)
+4. Cleanup: Delete readings older than 30 days (configurable)
 5. Log: Results (count inserted, errors if any)
     ↓
 Return summary: {"inserted": 15, "failed": 0, "errors": []}
 
 🎯 TRANSPARENCY: Why This Design?
 
-GROUPS API:
-  - PurpleAir manages the group server-side (add/remove members in web UI)
-  - We fetch ALL members in ONE request (500ms rate limit)
-  - vs per-sensor approach (100ms × N = slower for many sensors)
-  - Production-standard for managing sensor collections
+BOUNDING BOX:
+  - One request fetches EVERY sensor in an area, with zero manual sensor
+    management — no PurpleAir group to create or keep in sync
+  - New community sensors that appear inside the box are picked up on their
+    first poll automatically
+  - Replaces the earlier Groups-API approach (manually-curated group),
+    which silently missed sensors that were never added to the group —
+    confirmed live on 2026-09-16: the bounding box picked up 2 Modiin
+    sensors the old group never had
 
 BULK INSERT:
   - Instead of: Insert 1 reading, sleep, insert another (slow)
@@ -45,20 +50,18 @@ BULK INSERT:
 
 AUTO-CLEANUP:
   - Database never grows unbounded
-  - Researchers always have 7-day window
-  - Configurable from config file
-  - Saves storage costs on paid servers
+  - Configurable retention window from config file
 
 ERROR RESILIENCE:
-  - If group fetch fails: entire cycle retries in 5 minutes
+  - If the bbox fetch fails: entire cycle retries in 5 minutes
   - Partial failures (one sensor bad data): caught in parsing
   - Cleanup failure doesn't stop polling
 
 🎯 KEY ARCHITECTURAL DECISIONS:
 
-Q: Why not keep MonitoredSensor table?
-A: Groups API already tracks members server-side. Table was redundant.
-   Now we query PurpleAir directly for current members.
+Q: Why not keep MonitoredSensor / the admin monitor-sensor endpoints?
+A: The bounding box already discovers every sensor in the area automatically.
+   Those endpoints predate this and are no longer used by the poller.
 
 Q: Why bulk insert instead of one-by-one?
 A: Performance. Inserting 100 readings at once is faster than 100 separate inserts.
@@ -83,6 +86,7 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core.cache import cache, CacheKeys
 from app.core.database import AsyncSessionLocal, engine
 from app.core.purpleair_config import (
     API_REQUEST_TIMEOUT_SECONDS,
@@ -93,7 +97,10 @@ from app.core.purpleair_config import (
     POLLING_INTERVAL_SECONDS,
     PURPLEAIR_API_BASE_URL,
     PURPLEAIR_API_KEY,
-    PURPLEAIR_MONITORING_GROUP_ID,
+    PURPLEAIR_BBOX_NWLAT,
+    PURPLEAIR_BBOX_NWLNG,
+    PURPLEAIR_BBOX_SELAT,
+    PURPLEAIR_BBOX_SELNG,
     RATE_LIMIT_DELAY_SECONDS,
     SENSOR_READ_KEYS,
     SELECTED_FIELDS,
@@ -113,10 +120,11 @@ logger = logging.getLogger(__name__)
 
 class PurpleAirPoller:
     """
-    Fetches real-time air quality data from PurpleAir Groups API.
-    
-    GROUPS API FLOW:
-    1. Fetch: GET /v1/groups/{group_id}/members?fields=pm2.5,temperature,...
+    Fetches real-time air quality data from PurpleAir for every outdoor
+    sensor inside a configured bounding box.
+
+    BOUNDING-BOX FLOW:
+    1. Fetch: GET /v1/sensors?nwlat=...&nwlng=...&selat=...&selng=...&fields=pm2.5,temperature,...
     2. Response: Array of sensor objects
     3. Parse: Each sensor → ReadingCreate object
     4. Bulk Insert: All readings at once (faster)
@@ -144,10 +152,10 @@ class PurpleAirPoller:
 
     async def poll_all_monitored_sensors(self) -> dict:
         """
-        Main polling orchestrator for Groups API.
-        
+        Main polling orchestrator for the bounding-box sensor query.
+
         CALLED BY: Celery Beat scheduler (every 5 minutes, configurable)
-        
+
         RETURNS:
         {
             "inserted": 15,        # Readings successfully created
@@ -155,18 +163,18 @@ class PurpleAirPoller:
             "errors": [],          # List of error details
             "timestamp": "2026-..."  # ISO timestamp of poll
         }
-        
+
         FLOW:
-        1. Validate: Check group_id is configured
-        2. Fetch: Call Groups API to get all members
-        3. Parse: Transform each member into Reading objects
-        4. Lookup: Convert sensor_index → sensor_id (UUID)
+        1. Validate: Check the bounding box is configured
+        2. Fetch: Call PurpleAir for every sensor inside the box
+        3. Parse: Transform each sensor into Reading objects
+        4. Lookup/auto-register: Convert sensor_index → sensor_id (UUID)
         5. Insert: Bulk insert all readings
         6. Cleanup: Delete old data (if enabled)
         7. Return: Summary
-        
+
         EXCEPTION HANDLING:
-        - If Groups API fails: returns error summary, will retry in 5 min
+        - If the bbox fetch fails: returns error summary, will retry in 5 min
         - If parsing fails for one sensor: skip it, continue with others
         - If cleanup fails: logs warning but doesn't fail entire operation
         """
@@ -178,10 +186,10 @@ class PurpleAirPoller:
         }
 
         # === Validation ===
-        if not PURPLEAIR_MONITORING_GROUP_ID:
+        if PURPLEAIR_BBOX_NWLAT <= PURPLEAIR_BBOX_SELAT or PURPLEAIR_BBOX_NWLNG >= PURPLEAIR_BBOX_SELNG:
             error_msg = (
-                "PURPLEAIR_MONITORING_GROUP_ID not configured! "
-                "Set it in backend/app/core/purpleair_config.py"
+                "PURPLEAIR_BBOX_* is not a valid rectangle! "
+                "Set PURPLEAIR_BBOX_NWLAT/NWLNG/SELAT/SELNG in backend/.env"
             )
             logger.error(error_msg)
             results["errors"].append({"error": error_msg})
@@ -189,16 +197,14 @@ class PurpleAirPoller:
 
         try:
             async with AsyncSessionLocal() as session:
-                # === Step 1: Fetch All Members from Group ===
-                members = await self._fetch_group_members()
-                
+                # === Step 1: Fetch Every Sensor in the Bounding Box ===
+                members = await self._fetch_sensors_in_bounds()
+
                 if not members:
-                    logger.info(
-                        f"No members in group {PURPLEAIR_MONITORING_GROUP_ID}"
-                    )
+                    logger.info("No sensors found inside the configured bounding box")
                     return results
 
-                logger.info(f"Fetched {len(members)} members from group")
+                logger.info(f"Fetched {len(members)} sensors in bounds")
 
                 # === Step 2: Parse Members & Lookup Sensor IDs ===
                 readings_to_insert = []
@@ -222,9 +228,10 @@ class PurpleAirPoller:
                         )
 
                         if not sensor:
-                            # Auto-register the sensor from the live group member
-                            # data so the DB stays in sync with PurpleAir group
-                            # membership (instead of silently skipping it).
+                            # Auto-register the sensor from the live bounding-box
+                            # result so the DB stays in sync with whatever
+                            # PurpleAir sensors currently exist in the configured
+                            # area (instead of silently skipping new ones).
                             lat = member.get("latitude")
                             lon = member.get("longitude")
                             if lat is None or lon is None:
@@ -281,6 +288,12 @@ class PurpleAirPoller:
                         )
                         results["inserted"] = len(inserted)
                         logger.info(f"Inserted {len(inserted)} readings")
+                        try:
+                            await cache.delete(CacheKeys.SENSORS_LIST)
+                        except Exception as cache_err:
+                            logger.warning(
+                                f"Cache invalidation failed (non-fatal): {cache_err}"
+                            )
                     except Exception as e:
                         logger.error(f"Bulk insert failed: {e}")
                         results["errors"].append({"error": f"Bulk insert: {e}"})
@@ -307,40 +320,49 @@ class PurpleAirPoller:
         )
         return results
 
-    async def _fetch_group_members(self) -> list:
+    async def _fetch_sensors_in_bounds(self) -> list:
         """
-        Fetch all members from PurpleAir Group.
-        
-        API ENDPOINT: GET /v1/groups/{group_id}/members
-        PARAMS: fields=pm2.5,temperature,humidity,... (what data we want)
-        
+        Fetch every outdoor sensor inside the configured bounding box.
+
+        API ENDPOINT: GET /v1/sensors
+        PARAMS: nwlat/nwlng/selat/selng (the rectangle), location_type=0
+                (outdoor sensors only), fields=pm2.5,temperature,humidity,...
+
         HEADERS: X-API-Key (set in __init__)
-        
-        RETURNS: List of member objects from API
+
+        RETURNS: List of sensor objects from API
         Example:
         [
             {
                 "sensor_index": 12345,
                 "name": "Downtown Sensor",
-                "pm2.5": 15.8,
+                "pm2.5_atm": 15.8,
                 "temperature": 72.5,
                 "humidity": 45,
                 ...
             },
             ...
         ]
-        
+
         WHY THIS DESIGN:
-        - One API call fetches ALL members (500ms rate limit)
+        - One API call fetches EVERY sensor in the area (500ms rate limit)
         - Much faster than calling /v1/sensors/{id} for each sensor (100ms × N)
-        - Server-side management: add/remove sensors in web UI, we just poll
-        
+        - No manual sensor/group management — new sensors in the box are
+          picked up automatically on their first poll
+
         RAISES:
-        - httpx.HTTPError: Network/API errors (401, 404, 500, etc)
+        - httpx.HTTPError: Network/API errors (401, 500, etc)
         - ValueError: JSON parsing errors
         """
-        url = f"{PURPLEAIR_API_BASE_URL}/groups/{PURPLEAIR_MONITORING_GROUP_ID}/members"
-        params = {"fields": SELECTED_FIELDS}
+        url = f"{PURPLEAIR_API_BASE_URL}/sensors"
+        params = {
+            "fields": SELECTED_FIELDS,
+            "location_type": 0,  # outdoor sensors only
+            "nwlat": PURPLEAIR_BBOX_NWLAT,
+            "nwlng": PURPLEAIR_BBOX_NWLNG,
+            "selat": PURPLEAIR_BBOX_SELAT,
+            "selng": PURPLEAIR_BBOX_SELNG,
+        }
 
         try:
             response = await self.client.get(url, params=params)
@@ -353,27 +375,25 @@ class PurpleAirPoller:
             fields = data.get("fields", [])
             raw_data = data.get("data", [])
 
-            members = []
+            sensors = []
             for row in raw_data:
-                member_obj = {}
+                sensor_obj = {}
                 for i, field_name in enumerate(fields):
                     if i < len(row):
-                        member_obj[field_name] = row[i]
-                members.append(member_obj)
+                        sensor_obj[field_name] = row[i]
+                sensors.append(sensor_obj)
 
-            logger.debug(f"Fetched {len(members)} group members")
-            return members
+            logger.debug(f"Fetched {len(sensors)} sensors in bounds")
+            return sensors
 
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 401:
                 logger.error("401 Unauthorized - Invalid API key")
-            elif e.response.status_code == 404:
-                logger.error(f"404 Not Found - Group {PURPLEAIR_MONITORING_GROUP_ID} not found")
             else:
                 logger.error(f"HTTP {e.response.status_code}: {e.response.text}")
             raise
         except Exception as e:
-            logger.error(f"Failed to fetch group members: {e}")
+            logger.error(f"Failed to fetch sensors in bounds: {e}")
             raise
 
     async def _cleanup_old_readings(self):
@@ -417,10 +437,10 @@ class PurpleAirPoller:
         """
         Transform PurpleAir API member object into ReadingCreate schema with dual-channel support.
 
-        CALLED BY: poll_all_monitored_sensors() for each group member
+        CALLED BY: poll_all_monitored_sensors() for each sensor in bounds
 
         INPUTS:
-        - api_data: Single member object from Groups API
+        - api_data: Single sensor object from the bounding-box query
         - sensor_id: Already looked up UUID (from Sensor table)
 
         DUAL-CHANNEL PROCESSING:
@@ -484,6 +504,14 @@ class PurpleAirPoller:
         humidity_b = api_data.get("humidity_b")
         pressure_b = api_data.get("pressure_b")
 
+        # === STEP 2b: Extract CF=1 Data (Channel A & B) — EPA correction input ===
+        pm1_0_cf_1_a = api_data.get("pm1.0_cf_1_a")
+        pm2_5_cf_1_a = api_data.get("pm2.5_cf_1_a")
+        pm10_0_cf_1_a = api_data.get("pm10.0_cf_1_a")
+        pm1_0_cf_1_b = api_data.get("pm1.0_cf_1_b")
+        pm2_5_cf_1_b = api_data.get("pm2.5_cf_1_b")
+        pm10_0_cf_1_b = api_data.get("pm10.0_cf_1_b")
+
         # === STEP 3: Convert Temperature F → C ===
         temperature_a = (
             (temperature_f_a - 32) * 5 / 9 if temperature_f_a is not None else None
@@ -529,6 +557,14 @@ class PurpleAirPoller:
         pm2_5_avg = self._combined_or_avg(api_data.get("pm2.5_atm"), pm2_5_atm_a, pm2_5_atm_b, channel_a_status, channel_b_status)
         pm10_0_avg = self._combined_or_avg(api_data.get("pm10.0_atm"), pm10_0_atm_a, pm10_0_atm_b, channel_a_status, channel_b_status)
 
+        # CF=1 averages — input to the US EPA (Barkjohn) correction. Same
+        # channel-health-aware combination logic as the atm averages above
+        # (channel health is assessed from atm values; cf_1 is the same
+        # physical channel, so the same health status applies).
+        pm1_0_cf_1_avg = self._combined_or_avg(api_data.get("pm1.0_cf_1"), pm1_0_cf_1_a, pm1_0_cf_1_b, channel_a_status, channel_b_status)
+        pm2_5_cf_1_avg = self._combined_or_avg(api_data.get("pm2.5_cf_1"), pm2_5_cf_1_a, pm2_5_cf_1_b, channel_a_status, channel_b_status)
+        pm10_0_cf_1_avg = self._combined_or_avg(api_data.get("pm10.0_cf_1"), pm10_0_cf_1_a, pm10_0_cf_1_b, channel_a_status, channel_b_status)
+
         # Combined "temperature" is in °F; convert to °C if present.
         temperature_combined_f = api_data.get("temperature")
         temperature_combined = (
@@ -538,14 +574,15 @@ class PurpleAirPoller:
         humidity_avg = self._combined_or_avg(api_data.get("humidity"), humidity_a, humidity_b, channel_a_status, channel_b_status)
         pressure_avg = self._combined_or_avg(api_data.get("pressure"), pressure_a, pressure_b, channel_a_status, channel_b_status)
 
-        # === STEP 7: Provisional AQI from the real-time atm average ===
-        # AQI is computed from the RAW atm PM2.5 (no correction) — that's what
-        # the PurpleAir site shows. The site uses a 10-minute AVERAGE of atm
-        # PM2.5; the Groups /members API only gives real-time values, so we
-        # refine this with the 10-min window average in the polling loop (which
-        # has DB access). This single-reading value is a safe fallback.
+        # === STEP 7: Provisional AQI from the real-time reading ===
+        # AQI is computed from RAW, uncorrected atm PM2.5 — verified live
+        # against map.purpleair.com's "US EPA PM2.5 (AQI) 10-minute" layer
+        # (see _compute_aqi's docstring). The site uses a 10-minute AVERAGE;
+        # this bounding-box query only gives real-time values, so we refine
+        # this with the 10-min window average in the polling loop (which has
+        # DB access). This single-reading value is a safe fallback.
         aqi_value, aqi_category, aqi_color, pm2_5_corrected = self._compute_aqi(
-            pm2_5_avg, humidity_avg
+            pm2_5_avg, pm2_5_cf_1_avg, humidity_avg
         )
 
         # === STEP 7b: Derive overall sensor health / anomaly flag ===
@@ -594,6 +631,9 @@ class PurpleAirPoller:
             pm1_0_atm_a=pm1_0_atm_a,
             pm2_5_atm_a=pm2_5_atm_a,
             pm10_0_atm_a=pm10_0_atm_a,
+            pm1_0_cf_1_a=pm1_0_cf_1_a,
+            pm2_5_cf_1_a=pm2_5_cf_1_a,
+            pm10_0_cf_1_a=pm10_0_cf_1_a,
             temperature_a=temperature_a,
             humidity_a=humidity_a,
             pressure_a=pressure_a,
@@ -608,6 +648,9 @@ class PurpleAirPoller:
             pm1_0_atm_b=pm1_0_atm_b,
             pm2_5_atm_b=pm2_5_atm_b,
             pm10_0_atm_b=pm10_0_atm_b,
+            pm1_0_cf_1_b=pm1_0_cf_1_b,
+            pm2_5_cf_1_b=pm2_5_cf_1_b,
+            pm10_0_cf_1_b=pm10_0_cf_1_b,
             temperature_b=temperature_b,
             humidity_b=humidity_b,
             pressure_b=pressure_b,
@@ -622,6 +665,9 @@ class PurpleAirPoller:
             pm1_0=pm1_0_avg,
             pm2_5=pm2_5_avg,
             pm10_0=pm10_0_avg,
+            pm1_0_cf_1=pm1_0_cf_1_avg,
+            pm2_5_cf_1=pm2_5_cf_1_avg,
+            pm10_0_cf_1=pm10_0_cf_1_avg,
             pm2_5_10min=None,  # filled with the 10-min window average in the loop
             pm2_5_corrected=pm2_5_corrected,
             temperature_c=temperature_avg,
@@ -702,41 +748,54 @@ class PurpleAirPoller:
         # All checks passed
         return "healthy"
 
-    def _compute_aqi(self, pm2_5_base: Optional[float], humidity: Optional[float]):
+    def _compute_aqi(
+        self,
+        pm2_5_atm: Optional[float],
+        pm2_5_cf1: Optional[float],
+        humidity: Optional[float],
+    ):
         """
-        Compute (aqi_value, aqi_category, aqi_color, pm2_5_corrected) from a
-        base PM2.5 (µg/m³).
+        Compute (aqi_value, aqi_category, aqi_color, pm2_5_corrected).
 
-        IMPORTANT: validated against the PurpleAir site (see compare notebook),
-        the AQI is computed from the RAW atm PM2.5 with NO humidity correction —
-        that is what the site shows. The Barkjohn-corrected value is still
-        computed and stored for reference/diagnostics, but is NOT fed into AQI.
+        VERIFIED against the live map.purpleair.com "US EPA PM2.5 (AQI)
+        10-minute" layer (2026-09-16, two real Modiin sensors): its displayed
+        AQI matches EPA breakpoints applied to RAW, uncorrected PM2.5 almost
+        exactly (predicted 58/60 from raw atm vs. 58/60 shown on the site),
+        while the Barkjohn-corrected value was off by a full AQI category
+        (predicted ~42-44 "Good" vs. the site's 58 "Moderate"). So despite the
+        "US EPA" naming suggesting the Barkjohn correction, the live map does
+        NOT apply it — AQI is computed straight from raw atm PM2.5.
+        pm2_5_corrected is still computed and stored (from CF=1 + humidity)
+        as reference/diagnostic data (e.g. for a future researcher view), but
+        is intentionally NOT used to drive aqi_value or the public PM2.5
+        display. Re-verify with backend/compare_purpleair_aqi.ipynb if you
+        ever revisit this — don't trust a code comment over live data again.
         """
-        if pm2_5_base is None:
-            return None, None, None, None
         algorithm = get_aqi_algorithm()
-        # Kept for reference only (not used for AQI).
         pm2_5_corrected = (
-            apply_epa_correction(pm2_5_base, humidity)
+            apply_epa_correction(pm2_5_cf1, humidity)
             if algorithm == AQIAlgorithm.US_EPA else None
         )
+        aqi_input = pm2_5_atm
+
+        if aqi_input is None:
+            return None, None, None, pm2_5_corrected
         try:
-            aqi_value, aqi_category_enum = calculate_aqi(pm2_5_base, algorithm)
+            aqi_value, aqi_category_enum = calculate_aqi(aqi_input, algorithm)
             return aqi_value, aqi_category_enum.value, get_aqi_color(aqi_value), pm2_5_corrected
         except Exception as e:
-            logger.warning(f"AQI calculation failed for PM2.5={pm2_5_base}: {e}")
+            logger.warning(f"AQI calculation failed for PM2.5={aqi_input}: {e}")
             return None, None, None, pm2_5_corrected
 
     async def _finalize_window_aqi(self, reading) -> None:
         """
         Replace the provisional (single-reading) AQI with one based on the
-        10-minute window average of atm PM2.5, matching PurpleAir's map.
+        10-minute window average of RAW atm PM2.5, matching what
+        map.purpleair.com's "US EPA PM2.5 (AQI) 10-minute" layer actually
+        shows (verified against live data — see _compute_aqi's docstring).
 
-        PurpleAir's site shows the AQI of the ~10-minute average of RAW atm
-        PM2.5 (no humidity correction). The Groups /members API has no
-        pre-averaged field, so we average the recent stored atm readings
-        (column `pm2_5`) together with this new reading, then recompute the AQI
-        from that average.
+        Also averages CF=1 PM2.5 and humidity over the same window to produce
+        a windowed pm2_5_corrected value (diagnostic only, not used for AQI).
 
         Uses its OWN session so a read failure can't poison the insert's
         transaction.
@@ -744,18 +803,31 @@ class PurpleAirPoller:
         cutoff = datetime.now(timezone.utc) - timedelta(minutes=10)
         async with AsyncSessionLocal() as read_session:
             repo = ReadingRepository(read_session)
-            recent = await repo.get_recent_atm_pm25(reading.sensor_id, cutoff)
+            recent = await repo.get_recent_pm25_window_samples(reading.sensor_id, cutoff)
 
-        samples = [v for v in recent if v is not None]
+        atm_samples = [row.pm2_5 for row in recent if row.pm2_5 is not None]
         if reading.pm2_5 is not None:
-            samples.append(reading.pm2_5)
-        if not samples:
+            atm_samples.append(reading.pm2_5)
+        atm_window_avg = sum(atm_samples) / len(atm_samples) if atm_samples else None
+
+        cf1_samples = [row.pm2_5_cf_1 for row in recent if row.pm2_5_cf_1 is not None]
+        if reading.pm2_5_cf_1 is not None:
+            cf1_samples.append(reading.pm2_5_cf_1)
+        cf1_window_avg = sum(cf1_samples) / len(cf1_samples) if cf1_samples else None
+
+        rh_samples = [row.humidity for row in recent if row.humidity is not None]
+        if reading.humidity is not None:
+            rh_samples.append(reading.humidity)
+        rh_window_avg = sum(rh_samples) / len(rh_samples) if rh_samples else None
+
+        if atm_window_avg is None and cf1_window_avg is None:
             return  # nothing to average; keep the provisional value
 
-        window_avg = sum(samples) / len(samples)
-        reading.pm2_5_10min = window_avg
+        reading.pm2_5_10min = atm_window_avg if atm_window_avg is not None else reading.pm2_5
         aqi_value, aqi_category, aqi_color, pm2_5_corrected = self._compute_aqi(
-            window_avg, reading.humidity
+            atm_window_avg if atm_window_avg is not None else reading.pm2_5,
+            cf1_window_avg,
+            rh_window_avg if rh_window_avg is not None else reading.humidity,
         )
         if aqi_value is not None:
             reading.aqi_value = aqi_value

@@ -1,15 +1,18 @@
 /// About Screen - App information and credits
 
 import 'package:flutter/material.dart';
+import 'package:mobile/l10n/app_localizations.dart';
 
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({Key? key}) : super(key: key);
+  const AboutScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('About'),
+        title: Text(t.aboutTitle),
         centerTitle: true,
         elevation: 0,
       ),
@@ -21,10 +24,10 @@ class AboutScreen extends StatelessWidget {
             Center(
               child: Column(
                 children: [
-                  Icon(Icons.air, size: 64, color: Colors.blue),
+                  Icon(Icons.air, size: 64, color: colorScheme.primary),
                   const SizedBox(height: 16),
                   Text(
-                    'Air Quality Monitor',
+                    t.aboutAppName,
                     style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -35,115 +38,55 @@ class AboutScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 32),
-            // About
-            Text(
-              'About',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            _SectionHeader(t.aboutSectionAbout),
             const SizedBox(height: 12),
-            Text(
-              'This app displays real-time air quality data from PurpleAir sensors. It shows PM2.5 levels, AQI values, and other environmental metrics for monitoring air quality in your area.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            Text(t.aboutBody, style: Theme.of(context).textTheme.bodyMedium),
             const SizedBox(height: 24),
-            // Features
-            Text(
-              'Features',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            _SectionHeader(t.aboutSectionFeatures),
             const SizedBox(height: 12),
-            _buildFeatureItem(
-              '🗺️ Location Search',
-              'Search by city or address name',
-            ),
-            _buildFeatureItem(
-              '📊 Real-time Data',
-              'Live updates every 5 minutes',
-            ),
-            _buildFeatureItem(
-              '🎨 AQI Color Coding',
-              'Easy visual air quality assessment',
-            ),
-            _buildFeatureItem(
-              '📍 Sensor Locations',
-              'Map view of nearby sensors',
-            ),
-            _buildFeatureItem('📈 Historical Data', 'Track air quality trends'),
+            _buildFeatureItem(t.featureSearchTitle, t.featureSearchDesc),
+            _buildFeatureItem(t.featureRealtimeTitle, t.featureRealtimeDesc),
+            _buildFeatureItem(t.featureColorTitle, t.featureColorDesc),
+            _buildFeatureItem(t.featureSensorsTitle, t.featureSensorsDesc),
+            _buildFeatureItem(t.featureHistoryTitle, t.featureHistoryDesc),
             const SizedBox(height: 24),
-            // Data Source
-            Text(
-              'Data Source',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            _SectionHeader(t.aboutSectionDataSource),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.blue[50],
+                color: colorScheme.primaryContainer.withValues(alpha: 0.4),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Powered by PurpleAir',
+                    t.dataSourceTitle,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Real-time air quality data collected from a global network of PurpleAir sensors.',
+                    t.dataSourceBody,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 24),
-            // AQI Information
-            Text(
-              'AQI Scale',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            _SectionHeader(t.aboutSectionAqiScale),
             const SizedBox(height: 12),
+            _buildAqiIndicator(t.aqiGoodLabel, '0-50', t.aqiGoodDesc),
+            _buildAqiIndicator(t.aqiModerateLabel, '51-100', t.aqiModerateDesc),
             _buildAqiIndicator(
-              '🟢 Good',
-              '0-50',
-              'Air quality is satisfactory',
-            ),
+                t.aqiSensitiveLabel, '101-150', t.aqiSensitiveDesc),
             _buildAqiIndicator(
-              '🟡 Moderate',
-              '51-100',
-              'Air quality is acceptable',
-            ),
+                t.aqiUnhealthyLabel, '151-200', t.aqiUnhealthyDesc),
             _buildAqiIndicator(
-              '🟠 Unhealthy for Sensitive Groups',
-              '101-150',
-              'Members of sensitive groups may experience health effects',
-            ),
-            _buildAqiIndicator(
-              '🔴 Unhealthy',
-              '151-200',
-              'Everyone may begin to experience health effects',
-            ),
-            _buildAqiIndicator(
-              '🟣 Very Unhealthy',
-              '201-300',
-              'Health warning of emergency conditions',
-            ),
-            _buildAqiIndicator(
-              '⚫ Hazardous',
-              '301+',
-              'Health alert: The entire population is more likely to be affected',
-            ),
+                t.aqiVeryUnhealthyLabel, '201-300', t.aqiVeryUnhealthyDesc),
+            _buildAqiIndicator(t.aqiHazardousLabel, '301+', t.aqiHazardousDesc),
             const SizedBox(height: 32),
           ],
         ),
@@ -188,6 +131,22 @@ class AboutScreen extends StatelessWidget {
           Text(description, style: const TextStyle(fontSize: 12)),
         ],
       ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: Theme.of(context)
+          .textTheme
+          .titleMedium
+          ?.copyWith(fontWeight: FontWeight.bold),
     );
   }
 }

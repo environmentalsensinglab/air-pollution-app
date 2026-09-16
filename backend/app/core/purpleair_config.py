@@ -8,22 +8,27 @@ Developers and researchers can modify this file without touching any other code.
 
 Key Design Principles:
 - Single file, all parameters in one place
-- Uses PurpleAir Groups API (one request = all sensor data)
+- Uses PurpleAir's bounding-box sensor query (one request = every sensor in
+  an area — no manual group/sensor management needed)
 - All parameters with clear comments explaining what and why
 - Sensible defaults that work for most use cases
 - SECRETS (API keys) loaded from .env file for security
 
-ARCHITECTURE CHOICE: Groups API
-WHY: One API call fetches all monitored sensors (500ms rate limit)
-     Alternative would be calling API per sensor (100ms x N sensors)
-     Groups is better for: management, scalability, private sensors
+ARCHITECTURE CHOICE: Bounding-box query (GET /v1/sensors?nwlat=...&nwlng=...&selat=...&selng=...)
+WHY: One API call fetches every outdoor sensor inside a lat/lon rectangle,
+     automatically — no need to manually add each sensor to a PurpleAir
+     group first. New community sensors that pop up inside the box are
+     picked up on the next poll with zero admin work.
+PREVIOUSLY: Used the PurpleAir Groups API (a manually-curated group of
+     sensor IDs). Replaced because it required hand-adding every sensor and
+     silently missed new ones — confirmed live on 2026-09-16 that the
+     bounding box below returns 2 extra Modiin sensors the group never had.
 
 HOW TO USE:
-1. Create a group on PurpleAir (one-time setup)
-2. Set PURPLEAIR_MONITORING_GROUP_ID in .env
-3. Add sensors to group via PurpleAir website or API
-4. Set PURPLEAIR_API_KEY in .env
-5. Restart Celery worker/beat - data flows automatically!
+1. Set PURPLEAIR_BBOX_NWLAT / NWLNG / SELAT / SELNG in .env (or use the
+   defaults below) to the rectangle you want monitored.
+2. Set PURPLEAIR_API_KEY in .env.
+3. Restart Celery worker/beat - data flows automatically!
 
 TRANSPARENCY NOTE: This is the only file you need to change for most use cases.
                    All other files read from here.
@@ -54,21 +59,25 @@ PURPLEAIR_API_KEY = os.getenv("PURPLEAIR_API_KEY", "")
 PURPLEAIR_API_BASE_URL = "https://api.purpleair.com/v1"
 
 # ============================================================================
-# 2. PURPLEAIR GROUPS API CONFIGURATION (How to Monitor Sensors)
+# 2. PURPLEAIR BOUNDING-BOX CONFIGURATION (Which Area to Monitor)
 # ============================================================================
 
-# WHY GROUPS: PurpleAir Groups API is the recommended way to manage collections
-# of sensors. Create a group once, add/remove members via API, then poll the
-# entire group in a single request (500ms rate limit).
+# WHY BOUNDING BOX: PurpleAir's /v1/sensors endpoint accepts a lat/lon
+# rectangle and returns every sensor inside it in ONE request — no manual
+# "add this sensor to my group" step required. This is what defines "the
+# city" for now (single-area only; per-city bounding boxes are a planned
+# multi-city extension, not implemented yet).
 #
-# ALTERNATIVE: Could call /v1/sensors?show_only=id1,id2,id3 (also 500ms)
-# ALTERNATIVE: Could call /v1/sensors/{id} for each sensor (100ms each)
-# CHOSEN: Groups API because it's server-side management of sensor collections
+# ALTERNATIVE: Groups API (manual curation) — replaced, see module docstring.
+# ALTERNATIVE: /v1/sensors/{id} per sensor (100ms each) — no auto-discovery.
 
-# Your PurpleAir Group ID (FROM .ENV)
-# HOW TO FIND: https://develop.purpleair.com/ → Create a group → Note the ID
-# OR: Use the admin API to create one programmatically
-PURPLEAIR_MONITORING_GROUP_ID = os.getenv("PURPLEAIR_GROUP_ID")
+# Default: Modiin, Israel (from 4 user-supplied corner points, taken as the
+# enclosing rectangle). Override any of these in .env to monitor a different
+# area — no code change needed.
+PURPLEAIR_BBOX_NWLAT = float(os.getenv("PURPLEAIR_BBOX_NWLAT", "31.934687"))
+PURPLEAIR_BBOX_NWLNG = float(os.getenv("PURPLEAIR_BBOX_NWLNG", "34.970291"))
+PURPLEAIR_BBOX_SELAT = float(os.getenv("PURPLEAIR_BBOX_SELAT", "31.866191"))
+PURPLEAIR_BBOX_SELNG = float(os.getenv("PURPLEAIR_BBOX_SELNG", "35.056475"))
 
 # Read keys for PRIVATE sensors (only if you have private sensors)
 # WHY: Private sensors require their specific read_key for API access
@@ -128,24 +137,16 @@ DATA_RETENTION_DAYS = 30
 AUTO_CLEANUP_ENABLED = True
 
 # ============================================================================
-# 5. WHICH SENSORS TO MONITOR (MANAGED VIA GROUP API)
+# 5. WHICH SENSORS TO MONITOR (AUTOMATIC — EVERYTHING IN THE BOUNDING BOX)
 # ============================================================================
 
-# This is now handled by PurpleAir Groups!
-# You manage sensors in two ways:
+# Every outdoor sensor inside PURPLEAIR_BBOX_* (section 2, above) is
+# monitored automatically — nothing to add or maintain manually. To change
+# which sensors are monitored, change the bounding box.
 #
-# OPTION 1: Via PurpleAir Website
-#   1. Go to https://develop.purpleair.com/
-#   2. Create a new group
-#   3. Add sensors to it (search by name or ID)
-#   4. Set PURPLEAIR_MONITORING_GROUP_ID above
-#
-# OPTION 2: Via REST API (see admin.py endpoints)
-#   POST /api/v1/admin/monitor-sensor?sensor_index=72171
-#   This creates a member in the group without code restart
-#
-# ADVANTAGE: Manage sensors dynamically without restarting app
-# ADVANTAGE: Works with private sensors (read_key per sensor)
+# The old per-sensor admin endpoints (POST /api/v1/admin/monitor-sensor) and
+# MonitoredSensor table still exist but are no longer used by the poller —
+# they predate the bounding-box approach.
 
 # ============================================================================
 # 6. FIELD SELECTION (WHAT DATA TO PULL FROM THE API)
@@ -187,11 +188,24 @@ SELECTED_FIELDS = ",".join([
     "pm2.5_atm",         # Average PM2.5 (A+B, excluding downgraded channels)
     "pm10.0_atm",        # Average PM10.0 (A+B, excluding downgraded channels)
 
-    # NOTE on AQI input: PurpleAir's map applies the US EPA (Barkjohn) correction
-    # to the *10-minute averaged ATM* PM2.5, NOT the real-time value. The Groups
-    # /members endpoint does NOT provide pre-averaged (pm2.5_10minute) fields, so
-    # we request only the real-time atm values above and compute the 10-minute
-    # window average ourselves from recent stored readings (see purpleair_poller).
+    # === AIR QUALITY - CF=1 channel (µg/m³) - REQUIRED for US EPA correction ===
+    # PurpleAir's default "US EPA" map conversion applies the Barkjohn et al.
+    # (2021) humidity correction to CF=1 PM2.5 (NOT the "atm" variant above)
+    # before computing AQI. apply_epa_correction() in services/aqi.py requires
+    # this field — without it, our AQI cannot match map.purpleair.com.
+    "pm1.0_cf_1_a", "pm2.5_cf_1_a", "pm10.0_cf_1_a",
+    "pm1.0_cf_1_b", "pm2.5_cf_1_b", "pm10.0_cf_1_b",
+    "pm1.0_cf_1", "pm2.5_cf_1", "pm10.0_cf_1",
+
+    # NOTE on AQI input: verified live against map.purpleair.com
+    # (2026-09-16) — the map's "US EPA PM2.5 (AQI) 10-minute" layer computes
+    # AQI from RAW, uncorrected 10-minute-averaged atm PM2.5, NOT the
+    # Barkjohn/CF=1-corrected value the "US EPA" name might suggest. The
+    # Groups /members endpoint has no pre-averaged field, so we compute the
+    # 10-minute window average ourselves from recent stored readings (see
+    # purpleair_poller._finalize_window_aqi). cf_1 is still fetched and
+    # correction still computed, but only stored as diagnostic data
+    # (pm2_5_corrected) — it does not drive aqi_value or the main PM2.5.
 
     # === ENVIRONMENTAL SENSORS - DUAL CHANNEL ===
     # Channel A environmental data
@@ -320,67 +334,51 @@ LOG_POLLING_SUCCESS = False
 # ============================================================================
 
 """
-SETUP GUIDE FOR GROUPS API:
+SETUP GUIDE FOR BOUNDING-BOX POLLING:
 
-STEP 1: Create PurpleAir Group
+STEP 1: Get an API Key
    a. Visit: https://develop.purpleair.com/
    b. Sign in with Google (free)
-   c. Go to "Groups" section
-   d. Click "Create New Group"
-   e. Name it: "Air Quality Monitoring" (or your choice)
-   f. Copy the group ID → Paste below: PURPLEAIR_MONITORING_GROUP_ID
+   c. Create a READ key
+   d. Paste it below: PURPLEAIR_API_KEY
 
-STEP 2: Get API Keys
-   a. Still in develop.purpleair.com
-   b. Create READ key (for data queries)
-   c. Create WRITE key (for managing group members - optional)
-   d. Paste READ key below: PURPLEAIR_API_KEY
+STEP 2: Pick Your Area
+   - Find the lat/lon corners of the rectangle you want monitored
+     (e.g. drag a box on https://map.purpleair.com/ and read the corner
+     coordinates, or use any map tool)
+   - Set PURPLEAIR_BBOX_NWLAT / NWLNG / SELAT / SELNG in .env — no need to
+     add individual sensors anywhere; every outdoor sensor inside the box is
+     picked up automatically, including new ones that appear later.
 
-STEP 3: Add Sensors to Group
-   OPTION A: Web UI (easiest for first time)
-     - Go to develop.purpleair.com → Groups → Your Group
-     - Click "Add Member"
-     - Search by sensor name or ID
-     - Find on map: https://map.purpleair.com/
-   
-   OPTION B: REST API (after startup)
-     - curl -X POST "http://localhost:8000/api/v1/admin/monitor-sensor?sensor_index=72171"
-     - This adds sensor to group without code restart
-
-STEP 4: Start Services (3 terminals)
+STEP 3: Start Services (3 terminals)
    Terminal 1: Backend API
      cd backend && uvicorn app.main:app --reload
-   
+
    Terminal 2: Celery Worker
      cd backend && celery -A app.workers.celery_app worker --loglevel=info
-   
+
    Terminal 3: Celery Beat
      cd backend && celery -A app.workers.celery_app beat --loglevel=info
 
-STEP 5: Verify
-   - Check Celery logs: "Received task poll_purpleair" every 5 minutes
-   - Query API: GET http://localhost:8000/api/v1/admin/monitored-sensors
-   - Data should appear in database within first 5 minutes
+STEP 4: Verify
+   - Check Celery logs: "Received task poll_purpleair" every 5 minutes,
+     followed by "Fetched N sensors in bounds" / "Inserted N readings"
+   - Data should appear in database within the first 5 minutes
 
 TROUBLESHOOTING:
 
-Problem: "No data appearing"
-  → Check PURPLEAIR_MONITORING_GROUP_ID is set (not None)
+Problem: "No data appearing" / "Fetched 0 sensors in bounds"
+  → Check PURPLEAIR_BBOX_* values form a real rectangle (nwlat > selat)
+  → Check the box actually contains outdoor PurpleAir sensors — look it up
+    on https://map.purpleair.com/ first
   → Check PURPLEAIR_API_KEY is valid (not "your-api-key-here")
-  → Check group has members: https://develop.purpleair.com/
 
 Problem: "401 Unauthorized"
   → Invalid API key
-  → Group doesn't exist or wrong ID
-  
-Problem: "Sensor not found"
-  → Sensor ID might be wrong
-  → Verify at: https://map.purpleair.com/
 
 Problem: "Rate limit exceeded"
-  → Shouldn't happen with Groups API
-  → Check Celery isn't triggering too frequently
-  → Verify POLLING_INTERVAL setting
+  → Shouldn't happen — this is one request per poll cycle
+  → Check Celery isn't triggering too frequently; verify POLLING_INTERVAL
 """
 
 # ============================================================================
@@ -404,11 +402,12 @@ if not PURPLEAIR_API_KEY:
         RuntimeWarning,
     )
 
-# Validate group ID is set
-if not PURPLEAIR_MONITORING_GROUP_ID:
+# Validate the bounding box forms a real rectangle (NW must be north/west of SE)
+if PURPLEAIR_BBOX_NWLAT <= PURPLEAIR_BBOX_SELAT or PURPLEAIR_BBOX_NWLNG >= PURPLEAIR_BBOX_SELNG:
     import warnings
     warnings.warn(
-        "⚠️  PURPLEAIR_GROUP_ID is not set! "
-        "Add PURPLEAIR_GROUP_ID=your-group-id to backend/.env file",
+        "⚠️  PURPLEAIR_BBOX_* does not form a valid rectangle "
+        "(expected nwlat > selat and nwlng < selng)! "
+        "Check PURPLEAIR_BBOX_NWLAT/NWLNG/SELAT/SELNG in backend/.env",
         RuntimeWarning,
     )

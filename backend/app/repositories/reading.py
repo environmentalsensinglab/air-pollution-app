@@ -28,15 +28,18 @@ def serialize_reading(reading: Reading) -> dict:
         "id": str(reading.id),
         "sensor_id": str(reading.sensor_id),
         "timestamp": reading.timestamp.isoformat(),
-        # PM2.5: display the 10-minute window average (what PurpleAir's map
-        # shows) when available, falling back to the real-time atm average. The
-        # per-channel A/B values stay real-time; the EPA-corrected value used
-        # for AQI is exposed separately.
+        # PM2.5: display the 10-minute window average of RAW atm PM2.5 — this
+        # is what map.purpleair.com's "US EPA PM2.5 (AQI) 10-minute" layer
+        # actually shows (verified live, see purpleair_poller._compute_aqi's
+        # docstring), falling back to the real-time atm average. The
+        # Barkjohn-corrected value is exposed separately (pm2_5_corrected) as
+        # diagnostic data — it is NOT what drives AQI or this headline value.
         "pm2_5": reading.pm2_5_10min if reading.pm2_5_10min is not None else reading.pm2_5,
         "pm2_5_a": reading.pm2_5_atm_a,
         "pm2_5_b": reading.pm2_5_atm_b,
         "pm2_5_atm": reading.pm2_5,
         "pm2_5_10min": reading.pm2_5_10min,
+        "pm2_5_cf_1": reading.pm2_5_cf_1,
         "pm2_5_corrected": reading.pm2_5_corrected,
         # PM10 / PM1
         "pm10_0": reading.pm10_0,
@@ -162,19 +165,20 @@ class ReadingRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one()
 
-    async def get_recent_atm_pm25(self, sensor_id: UUID, since: datetime) -> list[float]:
+    async def get_recent_pm25_window_samples(self, sensor_id: UUID, since: datetime):
         """
-        Return the recent atm PM2.5 averages (column `pm2.5`) for a sensor since
-        a cutoff time. Used to compute the 10-minute window average for AQI.
+        Return recent (pm2_5, pm2_5_cf_1, humidity) rows for a sensor since a
+        cutoff time — used to compute the 10-minute window averages that feed
+        the Barkjohn EPA correction (cf_1 + humidity) and the raw atm fallback.
         """
         stmt = (
-            select(Reading.pm2_5)
+            select(Reading.pm2_5, Reading.pm2_5_cf_1, Reading.humidity)
             .where(Reading.sensor_id == sensor_id)
             .where(Reading.timestamp >= since)
             .order_by(Reading.timestamp.desc())
         )
         result = await self.session.execute(stmt)
-        return [row for row in result.scalars().all() if row is not None]
+        return result.all()
 
     async def get_latest_for_sensor(self, sensor_id: UUID) -> Optional[Reading]:
         """

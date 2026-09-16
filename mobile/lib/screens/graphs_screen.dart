@@ -64,20 +64,30 @@ class _GraphsScreenState extends State<GraphsScreen> {
     final now = DateTime.now().toUtc();
     final start = now.subtract(_rangeDuration);
     try {
-      for (final id in _sensorIds) {
-        final readings = await _api.fetchSensorReadingsHistory(
-          id,
-          startTime: start,
-          endTime: now,
-          limit: 1000,
-        );
-        readings.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-        _data[id] = readings;
+      // Fetch all selected sensors' history in parallel instead of one at a
+      // time — with several sensors selected this was the dominant latency
+      // cost on this screen. A failure for one sensor shouldn't drop the
+      // others, so each fetch is caught individually.
+      final ids = _sensorIds.toList();
+      final results = await Future.wait(ids.map((id) async {
+        try {
+          final readings = await _api.fetchSensorReadingsHistory(
+            id,
+            startTime: start,
+            endTime: now,
+            limit: 1000,
+          );
+          readings.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+          return readings;
+        } catch (_) {
+          return const <Reading>[];
+        }
+      }));
+      for (var i = 0; i < ids.length; i++) {
+        _data[ids[i]] = results[i];
       }
       // Drop any de-selected sensors from the cache.
       _data.removeWhere((k, _) => !_sensorIds.contains(k));
-    } catch (_) {
-      // leave whatever we have
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -267,7 +277,7 @@ class _GraphsScreenState extends State<GraphsScreen> {
                         return Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(fmt.format(ts),
-                              style: const TextStyle(fontSize: 9)),
+                              style: const TextStyle(fontSize: 10)),
                         );
                       },
                     ),
@@ -304,7 +314,7 @@ class _GraphsScreenState extends State<GraphsScreen> {
       children: [
         Container(width: 12, height: 12, color: color),
         const SizedBox(width: 4),
-        Text(label, style: const TextStyle(fontSize: 11)),
+        Text(label, style: const TextStyle(fontSize: 12)),
       ],
     );
   }

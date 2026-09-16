@@ -38,6 +38,40 @@ class ApiClient {
     return base.replace(queryParameters: queryParams);
   }
 
+  /// GET with a timeout and up to [AppConstants.apiRetryAttempts] retries.
+  /// Only retries on timeouts and 5xx responses (transient) — a 4xx means the
+  /// request itself is wrong and retrying won't help.
+  Future<http.Response> _getWithRetry(Uri uri) async {
+    ApiException? lastError;
+    for (var attempt = 1; attempt <= AppConstants.apiRetryAttempts; attempt++) {
+      try {
+        final response = await _httpClient
+            .get(uri, headers: {'Content-Type': 'application/json'})
+            .timeout(
+              Duration(milliseconds: AppConstants.httpTimeoutMs),
+              onTimeout: () => throw ApiException('Request timeout'),
+            );
+        if (response.statusCode >= 500 &&
+            attempt < AppConstants.apiRetryAttempts) {
+          lastError = ApiException(
+            'Server error: ${response.statusCode}',
+            statusCode: response.statusCode,
+          );
+          continue;
+        }
+        return response;
+      } on ApiException catch (e) {
+        lastError = e;
+      } catch (e) {
+        lastError = ApiException('Network error: $e');
+      }
+      if (attempt < AppConstants.apiRetryAttempts) {
+        await Future.delayed(Duration(milliseconds: 300 * attempt));
+      }
+    }
+    throw lastError ?? ApiException('Request failed');
+  }
+
   /// Fetch all sensors with their latest readings
   Future<List<Sensor>> fetchLatestReadings({
     double? north,
@@ -59,12 +93,7 @@ class ApiClient {
         '/sensors/with-readings',
         queryParams: queryParams.isNotEmpty ? queryParams : null,
       );
-      final response = await _httpClient
-          .get(uri, headers: {'Content-Type': 'application/json'})
-          .timeout(
-            Duration(milliseconds: AppConstants.httpTimeoutMs),
-            onTimeout: () => throw ApiException('Request timeout'),
-          );
+      final response = await _getWithRetry(uri);
 
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
@@ -100,12 +129,7 @@ class ApiClient {
         AppConstants.mapBoundsEndpoint,
         queryParams: params,
       );
-      final response = await _httpClient
-          .get(uri, headers: {'Content-Type': 'application/json'})
-          .timeout(
-            Duration(milliseconds: AppConstants.httpTimeoutMs),
-            onTimeout: () => throw ApiException('Request timeout'),
-          );
+      final response = await _getWithRetry(uri);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -140,12 +164,7 @@ class ApiClient {
           'west': west.toString(),
         },
       );
-      final response = await _httpClient
-          .get(uri, headers: {'Content-Type': 'application/json'})
-          .timeout(
-            Duration(milliseconds: AppConstants.httpTimeoutMs),
-            onTimeout: () => throw ApiException('Request timeout'),
-          );
+      final response = await _getWithRetry(uri);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -186,12 +205,7 @@ class ApiClient {
         '${AppConstants.readingsEndpoint}/sensor/$sensorId',
         queryParams: queryParams,
       );
-      final response = await _httpClient
-          .get(uri, headers: {'Content-Type': 'application/json'})
-          .timeout(
-            Duration(milliseconds: AppConstants.httpTimeoutMs),
-            onTimeout: () => throw ApiException('Request timeout'),
-          );
+      final response = await _getWithRetry(uri);
 
       if (response.statusCode == 200) {
         // /readings/sensor/{id} returns a PaginatedReadings object: {items, total, ...}

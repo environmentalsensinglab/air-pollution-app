@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mobile-web",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "cd /d C:\\Users\\yuval\\App\\mobile && flutter run -d chrome --web-port 5959"],
+      "port": 5959
+    }
+  ]
+}

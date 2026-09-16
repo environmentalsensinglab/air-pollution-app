@@ -14,6 +14,7 @@ import 'package:mobile/core/utils/color_scales.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/sensor.dart';
+import 'package:mobile/widgets/sensor_detail_sheet.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({Key? key}) : super(key: key);
@@ -55,110 +56,6 @@ class _MapScreenState extends State<MapScreen> {
     if (mv.moveSeq == _lastMoveSeq) return;
     _lastMoveSeq = mv.moveSeq;
     _mapController.move(LatLng(mv.latitude, mv.longitude), mv.zoom);
-  }
-
-  static Color _hexToColor(String hexColor) {
-    final h = hexColor.replaceFirst('#', '');
-    if (h.length == 6) return Color(int.parse('FF$h', radix: 16));
-    if (h.length == 8) return Color(int.parse(h, radix: 16));
-    return Colors.grey;
-  }
-
-  void _showSensorSheet(BuildContext context, Sensor sensor) {
-    final reading = sensor.latestReading;
-    if (reading == null) return;
-    final t = AppLocalizations.of(context);
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (_) {
-        final color = _hexToColor(reading.aqiColor);
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '${reading.aqiValue}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(sensor.name,
-                            style: Theme.of(context).textTheme.titleMedium),
-                        Text(reading.aqiCategory,
-                            style: TextStyle(
-                                color: color, fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ),
-                  _HealthChip(reading: reading),
-                ],
-              ),
-              const SizedBox(height: 16),
-              // A / B / average for PM2.5
-              _DetailRow(
-                'PM2.5',
-                _abAvg(reading.pm25A, reading.pm25B, reading.pm25, 'µg/m³'),
-              ),
-              _DetailRow(
-                'PM10',
-                _abAvg(reading.pm10A, reading.pm10B, reading.pm10, 'µg/m³'),
-              ),
-              if (reading.temperatureCelsius != null)
-                _DetailRow(
-                  t.temperature,
-                  _abAvg(reading.temperatureA, reading.temperatureB,
-                      reading.temperatureCelsius, '°C'),
-                ),
-              if (reading.humidity != null)
-                _DetailRow(
-                  t.humidity,
-                  _abAvg(reading.humidityA, reading.humidityB,
-                      reading.humidity, '%'),
-                ),
-              _DetailRow(t.location,
-                  '${sensor.latitude.toStringAsFixed(4)}°N, ${sensor.longitude.toStringAsFixed(4)}°E'),
-              if (reading.healthReason != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(reading.healthReason!,
-                      style: const TextStyle(
-                          color: Colors.orange, fontSize: 12)),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  /// Format an "A / B (avg)" string, skipping missing channels.
-  static String _abAvg(double? a, double? b, double? avg, String unit) {
-    String f(double? v) => v == null ? '—' : v.toStringAsFixed(1);
-    return 'A ${f(a)} / B ${f(b)}  ·  ${f(avg)} $unit';
   }
 
   @override
@@ -353,9 +250,18 @@ class _MapScreenState extends State<MapScreen> {
           ),
           children: [
             TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.example.mobile',
+              urlTemplate: AppConstants.mapTilerStreetsUrl,
+              userAgentPackageName: 'com.modiin.airquality',
               maxZoom: 19,
+            ),
+            RichAttributionWidget(
+              alignment: AttributionAlignment.bottomLeft,
+              attributions: [
+                TextSourceAttribution('MapTiler',
+                    onTap: () {}),
+                TextSourceAttribution('OpenStreetMap contributors',
+                    onTap: () {}),
+              ],
             ),
 
             // IDW interpolation surface for the selected parameter
@@ -399,7 +305,7 @@ class _MapScreenState extends State<MapScreen> {
                   width: 46,
                   height: 46,
                   child: GestureDetector(
-                    onTap: () => _showSensorSheet(context, sensor),
+                    onTap: () => showSensorDetailSheet(context, sensor),
                     child: _SensorMarker(
                       color: color,
                       label: label,
@@ -479,48 +385,154 @@ class _SensorMarker extends StatelessWidget {
   }
 }
 
-class _HealthChip extends StatelessWidget {
-  const _HealthChip({required this.reading});
-  final Reading reading;
 
-  @override
-  Widget build(BuildContext context) {
-    final status = reading.healthStatus;
-    if (status == 'ok') {
-      return const Icon(Icons.check_circle, color: Colors.green, size: 20);
-    }
-    final color = status == 'offline'
-        ? Colors.red
-        : (status == 'stale' ? Colors.grey : Colors.orange);
-    return Chip(
-      label: Text(status, style: const TextStyle(fontSize: 11)),
-      backgroundColor: color.withValues(alpha: 0.15),
-      labelStyle: TextStyle(color: color),
-      visualDensity: VisualDensity.compact,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    );
+// ---------------------------------------------------------------------------
+// IDW heatmap — grid is computed in fixed lat/lon space and cached, so pan/
+// zoom only reprojects cached points instead of recomputing the whole IDW
+// interpolation every frame (that was the main source of map jank).
+// ---------------------------------------------------------------------------
+
+/// Cheap content fingerprint: changes only when the parameter or a sensor's
+/// value for it changes — NOT when the camera pans/zooms.
+String _heatmapFingerprint(List<Sensor> sensors, SensorParameter parameter) {
+  final buf = StringBuffer(parameter.name);
+  for (final s in sensors) {
+    final r = s.latestReading;
+    if (r == null || r.isUnhealthy) continue;
+    final v = r.valueFor(parameter);
+    if (v == null) continue;
+    buf.write('|${s.id}:${v.toStringAsFixed(2)}');
   }
+  return buf.toString();
 }
 
-// ---------------------------------------------------------------------------
-// IDW heatmap — one widget per map, accesses MapCamera from the FlutterMap tree
-// ---------------------------------------------------------------------------
+class _HeatmapGridPoint {
+  final double lat;
+  final double lon;
+  final Color color;
+  const _HeatmapGridPoint(this.lat, this.lon, this.color);
+}
 
-class _HeatmapLayer extends StatelessWidget {
+class _HeatmapGrid {
+  final List<_HeatmapGridPoint> points;
+  final double latStep;
+  final double lonStep;
+  const _HeatmapGrid(this.points, this.latStep, this.lonStep);
+}
+
+/// IDW (power 2) over a fixed-size grid in lat/lon space, independent of
+/// viewport size/zoom — computed once per data/parameter change instead of
+/// once per frame.
+_HeatmapGrid _computeHeatmapGrid(List<Sensor> sensors, SensorParameter parameter) {
+  final xs = <double>[]; // longitude
+  final ys = <double>[]; // latitude
+  final vals = <double>[];
+  for (final s in sensors) {
+    final r = s.latestReading;
+    if (r == null || r.isUnhealthy) continue;
+    final v = r.valueFor(parameter);
+    if (v == null) continue;
+    xs.add(s.longitude);
+    ys.add(s.latitude);
+    vals.add(v);
+  }
+  if (vals.isEmpty) return const _HeatmapGrid([], 0, 0);
+
+  // The expensive IDW computation only runs once per data/parameter change
+  // (see _HeatmapLayerState), not per frame, so grid resolution mainly
+  // affects visual smoothness now, not pan/zoom performance — 120x120
+  // matches the original resolution. Each point still costs one
+  // canvas.drawRect() per paint, so if this ever needs to shrink again for
+  // frame-time reasons, that's the tradeoff to watch.
+  const gridCols = 120;
+  const gridRows = 120;
+  const radiusMeters = 1000.0;
+  const metersPerDegLat = 111320.0;
+  const paddingDeg = radiusMeters / metersPerDegLat;
+
+  final minLat = ys.reduce(math.min) - paddingDeg;
+  final maxLat = ys.reduce(math.max) + paddingDeg;
+  final minLon = xs.reduce(math.min) - paddingDeg;
+  final maxLon = xs.reduce(math.max) + paddingDeg;
+  final latStep = (maxLat - minLat) / gridRows;
+  final lonStep = (maxLon - minLon) / gridCols;
+  if (latStep <= 0 || lonStep <= 0) return const _HeatmapGrid([], 0, 0);
+
+  final points = <_HeatmapGridPoint>[];
+  for (int row = 0; row <= gridRows; row++) {
+    final lat = minLat + row * latStep;
+    final metersPerDegLon = metersPerDegLat * math.cos(lat * math.pi / 180.0);
+    for (int col = 0; col <= gridCols; col++) {
+      final lon = minLon + col * lonStep;
+
+      double sumW = 0, sumWV = 0;
+      double? exact;
+      for (int i = 0; i < vals.length; i++) {
+        final dLatM = (lat - ys[i]) * metersPerDegLat;
+        final dLonM = (lon - xs[i]) * metersPerDegLon;
+        final d2 = dLatM * dLatM + dLonM * dLonM;
+        if (d2 > radiusMeters * radiusMeters) continue;
+        if (d2 < 1.0) {
+          exact = vals[i];
+          break;
+        }
+        final w = 1.0 / d2;
+        sumW += w;
+        sumWV += w * vals[i];
+      }
+
+      final value = exact ?? (sumW > 0 ? sumWV / sumW : null);
+      if (value == null) continue;
+      points.add(_HeatmapGridPoint(lat, lon, colorForParameterSmooth(parameter, value)));
+    }
+  }
+  return _HeatmapGrid(points, latStep, lonStep);
+}
+
+class _HeatmapLayer extends StatefulWidget {
   final List<Sensor> sensors;
   final SensorParameter parameter;
   const _HeatmapLayer({required this.sensors, required this.parameter});
 
   @override
+  State<_HeatmapLayer> createState() => _HeatmapLayerState();
+}
+
+class _HeatmapLayerState extends State<_HeatmapLayer> {
+  String? _fingerprint;
+  _HeatmapGrid _grid = const _HeatmapGrid([], 0, 0);
+
+  @override
+  void initState() {
+    super.initState();
+    _recompute();
+  }
+
+  @override
+  void didUpdateWidget(covariant _HeatmapLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Only reruns the expensive IDW computation when data/parameter actually
+    // changed — pure camera pans/zooms don't reconstruct this widget, so this
+    // is never called for them.
+    _recompute();
+  }
+
+  void _recompute() {
+    final fp = _heatmapFingerprint(widget.sensors, widget.parameter);
+    if (fp == _fingerprint) return;
+    _fingerprint = fp;
+    _grid = _computeHeatmapGrid(widget.sensors, widget.parameter);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // Reading MapCamera here makes this build() rerun on every pan/zoom, but
+    // that only triggers a cheap reprojection in the painter below — the
+    // expensive grid computation stays cached in state above.
     final camera = MapCamera.of(context);
     return RepaintBoundary(
       child: CustomPaint(
-        painter: _HeatmapPainter(
-          sensors: sensors,
-          camera: camera,
-          parameter: parameter,
-        ),
+        painter: _HeatmapPainter(grid: _grid, camera: camera),
         size: Size.infinite,
       ),
     );
@@ -528,130 +540,57 @@ class _HeatmapLayer extends StatelessWidget {
 }
 
 class _HeatmapPainter extends CustomPainter {
-  final List<Sensor> sensors;
+  final _HeatmapGrid grid;
   final MapCamera camera;
-  final SensorParameter parameter;
 
-  const _HeatmapPainter({
-    required this.sensors,
-    required this.camera,
-    required this.parameter,
-  });
-
-  // Metric influence radius: 1 km. Cells farther than this from every
-  // (healthy) sensor are left transparent.
-  static const double _radiusMeters = 1000.0;
-
-  // Grid resolution in logical pixels — smaller = smoother but slower.
-  static const double _cell = 6.0;
+  const _HeatmapPainter({required this.grid, required this.camera});
 
   // Overlay opacity (0-255). Kept low so streets/labels stay readable.
   static const int _alpha = 105;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (sensors.isEmpty) return;
+    if (grid.points.isEmpty) return;
 
-    // Convert the 1 km influence radius to pixels for the current zoom using
-    // the web-mercator meters-per-pixel. Working in screen-pixel space lets us
-    // project each sensor ONCE (below) instead of doing an expensive lat/lng
-    // inverse for every grid cell — the key to smooth pan/zoom.
-    final lat = camera.center.latitude;
-    final metersPerPixel = 156543.03392804097 *
-        math.cos(lat * math.pi / 180.0) /
-        math.pow(2, camera.zoom);
-    if (metersPerPixel <= 0) return;
-    final radiusPx2 = math.pow(_radiusMeters / metersPerPixel, 2).toDouble();
-
-    // Project the healthy, in-parameter sensors to screen pixels once.
-    final xs = <double>[];
-    final ys = <double>[];
-    final vals = <double>[];
-    for (final s in sensors) {
-      final r = s.latestReading;
-      if (r == null || r.isUnhealthy) continue;
-      final v = r.valueFor(parameter);
-      if (v == null) continue;
-      final p = camera.latLngToScreenPoint(LatLng(s.latitude, s.longitude));
-      xs.add(p.x);
-      ys.add(p.y);
-      vals.add(v);
-    }
-    if (vals.isEmpty) return;
-
-    final cols = (size.width / _cell).ceil() + 1;
-    final rows = (size.height / _cell).ceil() + 1;
     final paint = Paint()..style = PaintingStyle.fill;
 
-    for (int col = 0; col <= cols; col++) {
-      final cx = col * _cell + _cell * 0.5;
-      for (int row = 0; row <= rows; row++) {
-        final cy = row * _cell + _cell * 0.5;
+    // Cell size in screen pixels at the current camera position/zoom, derived
+    // from the grid's fixed lat/lon step — cheap, no per-cell IDW math.
+    final center = camera.center;
+    final p0 = camera.latLngToScreenPoint(center);
+    final p1 = camera.latLngToScreenPoint(
+      LatLng(center.latitude + grid.latStep, center.longitude + grid.lonStep),
+    );
+    final cellW = (p1.x - p0.x).abs() + 1;
+    final cellH = (p1.y - p0.y).abs() + 1;
 
-        // IDW (power 2) over sensors within the pixel radius.
-        double sumW = 0, sumWV = 0;
-        double? exact;
-        for (int i = 0; i < vals.length; i++) {
-          final dx = cx - xs[i];
-          final dy = cy - ys[i];
-          final d2 = dx * dx + dy * dy;
-          if (d2 > radiusPx2) continue;
-          if (d2 < 1.0) {
-            exact = vals[i];
-            break;
-          }
-          final w = 1.0 / d2;
-          sumW += w;
-          sumWV += w * vals[i];
-        }
-
-        final value = exact ?? (sumW > 0 ? sumWV / sumW : null);
-        if (value == null) continue;
-
-        final c = colorForParameterSmooth(parameter, value);
-        paint.color = Color.fromARGB(
-          _alpha,
-          (c.r * 255).round(),
-          (c.g * 255).round(),
-          (c.b * 255).round(),
-        );
-        canvas.drawRect(
-          Rect.fromLTWH(col * _cell, row * _cell, _cell, _cell),
-          paint,
-        );
+    for (final pt in grid.points) {
+      final screen = camera.latLngToScreenPoint(LatLng(pt.lat, pt.lon));
+      if (screen.x < -cellW ||
+          screen.x > size.width + cellW ||
+          screen.y < -cellH ||
+          screen.y > size.height + cellH) {
+        continue; // outside the visible viewport
       }
+      paint.color = Color.fromARGB(
+        _alpha,
+        (pt.color.r * 255).round(),
+        (pt.color.g * 255).round(),
+        (pt.color.b * 255).round(),
+      );
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: Offset(screen.x, screen.y),
+          width: cellW,
+          height: cellH,
+        ),
+        paint,
+      );
     }
   }
 
   @override
   bool shouldRepaint(_HeatmapPainter old) =>
-      !identical(old.sensors, sensors) ||
-      old.camera != camera ||
-      old.parameter != parameter;
+      !identical(old.grid, grid) || old.camera != camera;
 }
 
-// ---------------------------------------------------------------------------
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 90,
-            child: Text(label,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w600, color: Colors.grey)),
-          ),
-          Expanded(child: Text(value)),
-        ],
-      ),
-    );
-  }
-}

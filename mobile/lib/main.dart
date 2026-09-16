@@ -26,13 +26,20 @@ class MyApp extends StatelessWidget {
           return MaterialApp(
             title: 'Air Quality Monitor',
             theme: ThemeData(
-              primarySwatch: Colors.blue,
               useMaterial3: true,
               colorScheme: ColorScheme.fromSeed(
                 seedColor: Colors.blue,
                 brightness: Brightness.light,
               ),
             ),
+            darkTheme: ThemeData(
+              useMaterial3: true,
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: Colors.blue,
+                brightness: Brightness.dark,
+              ),
+            ),
+            themeMode: ThemeMode.system,
             locale: localeProvider.locale,
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: const [

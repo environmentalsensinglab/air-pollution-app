@@ -21,6 +21,20 @@ class AppConstants {
   static const double defaultMapLatitude = 31.8969; // Modi'in, Israel
   static const double defaultMapLongitude = 35.0088;
 
+  // Map Tiles (MapTiler — replaces the raw OpenStreetMap tile server, which
+  // is free but explicitly against OSM's usage policy for production apps).
+  // Free tier: 100k tile loads/month, no credit card. Restrict this key to
+  // your dev/prod domains in the MapTiler dashboard ("Allowed URLs").
+  static const String mapTilerApiKey = 'gEOINM5slsZEAU1Zgqz0';
+  static const String mapTilerStreetsUrl =
+      'https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=$mapTilerApiKey';
+  // Not wired in yet — swap mapTilerStreetsUrl for one of these (or add a
+  // style picker) when satellite/outdoor views are wanted.
+  static const String mapTilerSatelliteUrl =
+      'https://api.maptiler.com/maps/satellite/{z}/{x}/{y}.jpg?key=$mapTilerApiKey';
+  static const String mapTilerOutdoorUrl =
+      'https://api.maptiler.com/maps/outdoor-v2/{z}/{x}/{y}.png?key=$mapTilerApiKey';
+
   // AQI Color Codes (from backend)
   static const Map<String, String> aqiColorMap = {
     'Good': '#00E400',
@@ -38,10 +52,9 @@ class AppConstants {
 
   // Timeouts (milliseconds)
   static const int httpTimeoutMs = 15000;
+  // Used by ApiClient._getWithRetry — transient network/5xx errors are
+  // retried this many times before giving up.
   static const int apiRetryAttempts = 3;
-
-  // Cache Configuration
-  static const Duration cacheDuration = Duration(minutes: 5);
 
   // Error Messages
   static const String networkErrorMessage =

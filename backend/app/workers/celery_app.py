@@ -101,11 +101,15 @@ app.conf.beat_schedule = {
         "task": "app.workers.celery_app.poll_purpleair",
         # Schedule: every POLLING_INTERVAL_SECONDS
         "schedule": polling_interval,
-        # Options
-        "options": {
-            "queue": "default",  # Queue name for flexibility
-            "priority": 10,  # Higher priority task
-        },
+        # BUG FIX: previously routed to a queue named "default" via
+        # options={"queue": "default", ...}. `celery worker` with no `-Q`
+        # flag only ever consumes the actual Celery default queue, which is
+        # named "celery" — NOT "default". Every beat-scheduled task was
+        # silently published into a queue nothing was listening to, so it
+        # never ran, while ad-hoc `celery call` (which uses normal routing)
+        # worked fine and masked the problem. There's only one task type
+        # here, so no custom queue/priority is needed — just use the
+        # worker's default queue.
     },
 }
 
@@ -162,18 +166,23 @@ def poll_purpleair(self):
 
     logger.info("🔄 Starting PurpleAir polling task...")
 
-    try:
-        # === Initialize Poller ===
+    async def _run() -> dict:
+        # BUG FIX: poll_all_monitored_sensors() and close() must share ONE
+        # event loop. Calling asyncio.run() separately for each created a
+        # fresh loop for close(), but the httpx.AsyncClient's connection pool
+        # was bound to the FIRST (already-closed) loop by then, so aclose()
+        # raised "RuntimeError: Event loop is closed" — which made this task
+        # report failure and retry even though the poll itself had already
+        # succeeded and inserted the readings.
         poller = PurpleAirPoller()
+        try:
+            return await poller.poll_all_monitored_sensors()
+        finally:
+            await poller.close()
 
-        # === Run Async Polling ===
-        # WHY asyncio.run():
-        # Celery tasks are sync, but polling is async
-        # asyncio.run() starts async event loop, runs polling, returns results
-        results = asyncio.run(poller.poll_all_monitored_sensors())
-
-        # === Cleanup ===
-        asyncio.run(poller.close())
+    try:
+        # === Run Async Polling (single event loop for poll + cleanup) ===
+        results = asyncio.run(_run())
 
         # === Log Results ===
         logger.info(

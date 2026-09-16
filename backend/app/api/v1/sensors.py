@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.dependencies import get_sensor_repository
 from app.repositories.sensor import SensorRepository
 from app.schemas.sensor import SensorRead
+from app.core.cache import get_or_set, CacheKeys
 
 router = APIRouter()
 
@@ -31,9 +32,13 @@ async def get_all_sensors_with_readings(
     **Returns:** List of sensors with latest_reading field containing current PM2.5 and AQI.
 
     **Performance:** Optimized for mobile - single request gets all data needed for display.
+    Backed by a read-through Redis cache (invalidated right after each PurpleAir
+    poll cycle) so repeated requests between polls hit Redis instead of the DB.
     """
-    sensors_with_readings = await repo.get_all_with_latest_readings()
-    return sensors_with_readings
+    return await get_or_set(
+        CacheKeys.SENSORS_LIST,
+        lambda: repo.get_all_with_latest_readings(),
+    )
 
 
 @router.get("/{sensor_id}", response_model=SensorRead)

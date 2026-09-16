@@ -58,6 +58,40 @@ class AppLocalizations {
       'noData': 'No data for this selection',
       'current': 'Current',
       'history': 'History',
+      'aboutAppName': 'Air Quality Monitor',
+      'aboutSectionAbout': 'About',
+      'aboutBody':
+          'This app displays real-time air quality data from PurpleAir sensors. It shows PM2.5 levels, AQI values, and other environmental metrics for monitoring air quality in your area.',
+      'aboutSectionFeatures': 'Features',
+      'featureSearchTitle': '🗺️ Location Search',
+      'featureSearchDesc': 'Search by city or address name',
+      'featureRealtimeTitle': '📊 Real-time Data',
+      'featureRealtimeDesc': 'Live updates every 5 minutes',
+      'featureColorTitle': '🎨 AQI Color Coding',
+      'featureColorDesc': 'Easy visual air quality assessment',
+      'featureSensorsTitle': '📍 Sensor Locations',
+      'featureSensorsDesc': 'Map view of nearby sensors',
+      'featureHistoryTitle': '📈 Historical Data',
+      'featureHistoryDesc': 'Track air quality trends',
+      'aboutSectionDataSource': 'Data Source',
+      'dataSourceTitle': 'Powered by PurpleAir',
+      'dataSourceBody':
+          'Real-time air quality data collected from a global network of PurpleAir sensors.',
+      'aboutSectionAqiScale': 'AQI Scale',
+      'aqiGoodLabel': '🟢 Good',
+      'aqiGoodDesc': 'Air quality is satisfactory',
+      'aqiModerateLabel': '🟡 Moderate',
+      'aqiModerateDesc': 'Air quality is acceptable',
+      'aqiSensitiveLabel': '🟠 Unhealthy for Sensitive Groups',
+      'aqiSensitiveDesc':
+          'Members of sensitive groups may experience health effects',
+      'aqiUnhealthyLabel': '🔴 Unhealthy',
+      'aqiUnhealthyDesc': 'Everyone may begin to experience health effects',
+      'aqiVeryUnhealthyLabel': '🟣 Very Unhealthy',
+      'aqiVeryUnhealthyDesc': 'Health warning of emergency conditions',
+      'aqiHazardousLabel': '⚫ Hazardous',
+      'aqiHazardousDesc':
+          'Health alert: The entire population is more likely to be affected',
     },
     'he': {
       'appTitle': 'איכות אוויר',
@@ -95,6 +129,38 @@ class AppLocalizations {
       'noData': 'אין נתונים לבחירה זו',
       'current': 'נוכחי',
       'history': 'היסטוריה',
+      'aboutAppName': 'ניטור איכות אוויר',
+      'aboutSectionAbout': 'אודות',
+      'aboutBody':
+          'אפליקציה זו מציגה נתוני איכות אוויר בזמן אמת מחיישני PurpleAir. היא מציגה רמות PM2.5, ערכי מדד איכות אוויר (AQI) ומדדים סביבתיים נוספים לניטור איכות האוויר באזורכם.',
+      'aboutSectionFeatures': 'תכונות',
+      'featureSearchTitle': '🗺️ חיפוש מיקום',
+      'featureSearchDesc': 'חיפוש לפי שם עיר או כתובת',
+      'featureRealtimeTitle': '📊 נתונים בזמן אמת',
+      'featureRealtimeDesc': 'עדכונים חיים כל 5 דקות',
+      'featureColorTitle': '🎨 קידוד צבעים לפי AQI',
+      'featureColorDesc': 'הערכת איכות אוויר ויזואלית ונוחה',
+      'featureSensorsTitle': '📍 מיקומי חיישנים',
+      'featureSensorsDesc': 'תצוגת מפה של חיישנים סמוכים',
+      'featureHistoryTitle': '📈 נתונים היסטוריים',
+      'featureHistoryDesc': 'מעקב אחר מגמות איכות האוויר',
+      'aboutSectionDataSource': 'מקור הנתונים',
+      'dataSourceTitle': 'מופעל על ידי PurpleAir',
+      'dataSourceBody':
+          'נתוני איכות אוויר בזמן אמת הנאספים מרשת עולמית של חיישני PurpleAir.',
+      'aboutSectionAqiScale': 'סולם מדד איכות האוויר',
+      'aqiGoodLabel': '🟢 טוב',
+      'aqiGoodDesc': 'איכות האוויר משביעת רצון',
+      'aqiModerateLabel': '🟡 בינוני',
+      'aqiModerateDesc': 'איכות האוויר מקובלת',
+      'aqiSensitiveLabel': '🟠 לא בריא לקבוצות רגישות',
+      'aqiSensitiveDesc': 'חברי קבוצות רגישות עלולים לחוות השפעות בריאותיות',
+      'aqiUnhealthyLabel': '🔴 לא בריא',
+      'aqiUnhealthyDesc': 'כולם עלולים להתחיל לחוות השפעות בריאותיות',
+      'aqiVeryUnhealthyLabel': '🟣 לא בריא מאוד',
+      'aqiVeryUnhealthyDesc': 'אזהרת בריאות למצב חירום',
+      'aqiHazardousLabel': '⚫ מסוכן',
+      'aqiHazardousDesc': 'התרעת בריאות: כלל האוכלוסייה עלול להיפגע',
     },
   };
 
@@ -136,6 +202,36 @@ class AppLocalizations {
   String get noData => _t('noData');
   String get current => _t('current');
   String get history => _t('history');
+  String get aboutAppName => _t('aboutAppName');
+  String get aboutSectionAbout => _t('aboutSectionAbout');
+  String get aboutBody => _t('aboutBody');
+  String get aboutSectionFeatures => _t('aboutSectionFeatures');
+  String get featureSearchTitle => _t('featureSearchTitle');
+  String get featureSearchDesc => _t('featureSearchDesc');
+  String get featureRealtimeTitle => _t('featureRealtimeTitle');
+  String get featureRealtimeDesc => _t('featureRealtimeDesc');
+  String get featureColorTitle => _t('featureColorTitle');
+  String get featureColorDesc => _t('featureColorDesc');
+  String get featureSensorsTitle => _t('featureSensorsTitle');
+  String get featureSensorsDesc => _t('featureSensorsDesc');
+  String get featureHistoryTitle => _t('featureHistoryTitle');
+  String get featureHistoryDesc => _t('featureHistoryDesc');
+  String get aboutSectionDataSource => _t('aboutSectionDataSource');
+  String get dataSourceTitle => _t('dataSourceTitle');
+  String get dataSourceBody => _t('dataSourceBody');
+  String get aboutSectionAqiScale => _t('aboutSectionAqiScale');
+  String get aqiGoodLabel => _t('aqiGoodLabel');
+  String get aqiGoodDesc => _t('aqiGoodDesc');
+  String get aqiModerateLabel => _t('aqiModerateLabel');
+  String get aqiModerateDesc => _t('aqiModerateDesc');
+  String get aqiSensitiveLabel => _t('aqiSensitiveLabel');
+  String get aqiSensitiveDesc => _t('aqiSensitiveDesc');
+  String get aqiUnhealthyLabel => _t('aqiUnhealthyLabel');
+  String get aqiUnhealthyDesc => _t('aqiUnhealthyDesc');
+  String get aqiVeryUnhealthyLabel => _t('aqiVeryUnhealthyLabel');
+  String get aqiVeryUnhealthyDesc => _t('aqiVeryUnhealthyDesc');
+  String get aqiHazardousLabel => _t('aqiHazardousLabel');
+  String get aqiHazardousDesc => _t('aqiHazardousDesc');
 }
 
 class _AppLocalizationsDelegate
