@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
@@ -59,6 +60,11 @@ class CorsPreflight(BaseHTTPMiddleware):
         return await call_next(request)
 
 app.add_middleware(CorsPreflight)
+
+# Compress JSON responses over ~1KB (sensors-with-readings and history
+# endpoints return arrays that compress well) — cheap latency/bandwidth win,
+# especially over mobile connections.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # =============================================================================
 # SECURITY MIDDLEWARE (Order matters - apply from most specific to most general)

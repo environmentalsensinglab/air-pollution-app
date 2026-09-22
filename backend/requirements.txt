@@ -32,6 +32,7 @@ requests>=2.31.0  # For utility scripts (add_sensors_to_group.py)
 # ============================================================================
 celery[redis]>=5.3.0
 redis>=5.0.0
+celery-redbeat>=2.2.0
 
 # ============================================================================
 # AUTHENTICATION & SECURITY

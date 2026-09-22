@@ -62,3 +62,8 @@ backend/scripts/sensor_ids_backup.json
 .sqlite3
 postgresql_data/
 redis_data/
+
+# Celery beat's old file-based schedule persistence (obsolete — replaced by
+# RedBeat, which stores schedule state in Redis instead). Local runtime
+# state, never useful to commit.
+backend/celerybeat-schedule*

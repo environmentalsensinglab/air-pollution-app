@@ -85,6 +85,28 @@ app.conf.update(
     task_time_limit=60 * 5,  # 5 minutes max per task
     # Task soft limit - graceful shutdown attempt
     task_soft_time_limit=60 * 4,  # 4 minutes warning
+    # BUG FIX: Celery Beat's default scheduler (PersistentScheduler) persists
+    # its "when did each task last run" state in a local shelve/dbm file
+    # (celerybeat-schedule.dat/.bak/.dir). On Windows this file's locking is
+    # unreliable — twice during development, beat silently hung on startup
+    # (stuck on "beat: Starting...") or stopped firing after running for a
+    # while, both traced back to this file. RedBeat stores the same state in
+    # Redis instead (already running as the broker) using proper TTL'd locks,
+    # which avoids this whole class of bug. Run beat with:
+    #   celery -A app.workers.celery_app beat --scheduler redbeat.RedBeatScheduler --loglevel=info
+    beat_scheduler="redbeat.RedBeatScheduler",
+    redbeat_redis_url="redis://localhost:6379/0",
+    # BUG FIX: with a single 300s-interval task, Celery's beat loop was
+    # waking up (and renewing its RedBeat lock) only about once every 300s
+    # by default — but redbeat_lock_timeout was set to 60s, so the lock
+    # expired between renewals. RedBeat then crashed when it tried to update
+    # schedule state without still holding the lock (beat fired once at
+    # startup, then died a minute later). Fix: force beat to tick every 30s
+    # regardless of task interval, and give the lock a timeout comfortably
+    # longer than that tick interval so it's always renewed well before it
+    # could expire.
+    beat_max_loop_interval=30,
+    redbeat_lock_timeout=90,
 )
 
 # === Define Schedule ===
