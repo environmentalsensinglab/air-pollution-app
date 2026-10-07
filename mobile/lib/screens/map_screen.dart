@@ -521,7 +521,9 @@ class _SurfaceLayerState extends State<_SurfaceLayer> {
 
   void _rebuildImages() {
     final samples = _surfaceSamples(widget.sensors, widget.parameter);
-    final fp = StringBuffer(widget.parameter.name);
+    // The version salt makes a hot reload after a rendering change redraw the
+    // cached images instead of keeping the old ones.
+    final fp = StringBuffer('v3|${widget.parameter.name}');
     for (final b in widget.boxes) {
       fp.write('|${b.id}:${b.north},${b.south},${b.east},${b.west}');
     }
