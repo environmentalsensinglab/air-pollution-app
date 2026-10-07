@@ -12,6 +12,15 @@ Flutter app (web / Android / iOS) <── FastAPI (Redis-cached, gzipped) ──
 - **AQI matches map.purpleair.com**: US EPA breakpoints applied to the raw 10-minute PM2.5 average (verified live against the site). The Barkjohn EPA-corrected PM2.5 is stored too, as diagnostic data only.
 - **Freshness is explicit**: readings older than 15 min are flagged `stale` (greyed out, excluded from the heatmap); sensors silent for 24 h are hidden.
 
+## Branch and PR workflow
+
+`main` is protected: nothing is pushed to it directly. Every change goes through a branch and a pull request.
+
+1. Create a branch from an up-to-date `main`: `git checkout main && git pull && git checkout -b phase-N-topic`.
+2. Commit and push the branch, then open a pull request into `main`.
+3. CI must pass (`backend` and `mobile` checks). Try the change locally, then merge.
+4. Delete the branch after merging. To go back to a known-good state, use a tag such as `v1.0-baseline`.
+
 ## Local development
 
 ### One-time setup
