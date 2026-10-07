@@ -1,167 +1,176 @@
-// Color scales for map coloring by different parameters.
+// Color scales for the map, markers and legend.
 //
-// Two mappings are provided:
-//  - colorForParameter:        stepped (categorical) color, used for markers.
-//  - colorForParameterSmooth:  a continuous spectrum, used for the interpolated
-//    heatmap so that e.g. an AQI of 25 reads as green->yellow halfway, not a
-//    flat "good" block. Values blend smoothly across the whole range.
+// Every parameter has ONE continuous gradient, so a value reads the same
+// everywhere (markers, list, the interpolated map surface). Stops sit on the
+// category boundaries:
+//   AQI:          0 green, 50 yellow, 100 orange, 150 red, 200 purple, 300 burgundy
+//   PM2.5 / PM10: converted to their AQI sub-index first, then the AQI gradient
+//   Temperature:  -10 dark blue, 0 blue, 10 light blue, 20 green, 30 yellow, 40 red
+//   Humidity:     0 yellow, 40 green, 80 blue (relative humidity, %)
+// Values past the first/last stop keep the end color.
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:mobile/models/reading.dart';
 
-// --- Category colors (US EPA palette) -------------------------------------
+// --- Palette ----------------------------------------------------------------
 const Color _green = Color(0xFF00E400);
 const Color _yellow = Color(0xFFFFFF00);
 const Color _orange = Color(0xFFFF7E00);
 const Color _red = Color(0xFFFF0000);
 const Color _purple = Color(0xFF8F3F97);
-const Color _maroon = Color(0xFF7E0023);
+const Color _burgundy = Color(0xFF7E0023);
 
-class _Stop {
+/// Gray used for sensors whose value should not be read as current air quality
+/// (stale, unreliable, offline). Dark text on it is 7:1+.
+const Color kInactiveGray = Color(0xFFA7ADB5);
+
+class ColorStop {
   final double v;
   final Color c;
-  const _Stop(this.v, this.c);
+  const ColorStop(this.v, this.c);
 }
 
-// Gradient stops anchored at each category's MIDPOINT, so a value sits mostly
-// in its own category color and only blends near a boundary. This keeps e.g.
-// AQI 39 green (Good), 55 yellow (Moderate), and orange only past ~100 — while
-// still giving a smooth spectrum within and across bands.
-// AQI categories: Good 0-50, Moderate 51-100, USG 101-150, Unhealthy 151-200,
-// VeryUnhealthy 201-300, Hazardous 301+.
-const List<_Stop> _aqiStops = [
-  _Stop(25, _green),
-  _Stop(75, _yellow),
-  _Stop(125, _orange),
-  _Stop(175, _red),
-  _Stop(250, _purple),
-  _Stop(400, _maroon),
+const List<ColorStop> aqiStops = [
+  ColorStop(0, _green),
+  ColorStop(50, _yellow),
+  ColorStop(100, _orange),
+  ColorStop(150, _red),
+  ColorStop(200, _purple),
+  ColorStop(300, _burgundy),
 ];
 
-// PM2.5 (µg/m³), anchored at the midpoints of the 2024 EPA bands.
-const List<_Stop> _pm25Stops = [
-  _Stop(4.5, _green),
-  _Stop(22, _yellow),
-  _Stop(45, _orange),
-  _Stop(90, _red),
-  _Stop(175, _purple),
-  _Stop(375, _maroon),
+const List<ColorStop> temperatureStops = [
+  ColorStop(-10, Color(0xFF1B3A8A)),
+  ColorStop(0, Color(0xFF2F6FDB)),
+  ColorStop(10, Color(0xFF7FC4F2)),
+  ColorStop(20, Color(0xFF3FB950)),
+  ColorStop(30, Color(0xFFFFE600)),
+  ColorStop(40, Color(0xFFD62020)),
 ];
 
-// PM10 (µg/m³), anchored at the midpoints of the US EPA bands.
-const List<_Stop> _pm10Stops = [
-  _Stop(27, _green),
-  _Stop(104, _yellow),
-  _Stop(204, _orange),
-  _Stop(304, _red),
-  _Stop(389, _purple),
-  _Stop(514, _maroon),
+const List<ColorStop> humidityStops = [
+  ColorStop(0, Color(0xFFFFE600)),
+  ColorStop(40, Color(0xFF3FB950)),
+  ColorStop(80, Color(0xFF2F6FDB)),
 ];
-
-Color _lerp(Color a, Color b, double t) =>
-    Color.lerp(a, b, t.clamp(0.0, 1.0))!;
 
 /// Continuous gradient lookup across [stops].
-Color _gradient(List<_Stop> stops, double value) {
+Color gradientColor(List<ColorStop> stops, double value) {
   if (value <= stops.first.v) return stops.first.c;
   for (int i = 1; i < stops.length; i++) {
     if (value <= stops[i].v) {
       final span = stops[i].v - stops[i - 1].v;
       final t = span <= 0 ? 0.0 : (value - stops[i - 1].v) / span;
-      return _lerp(stops[i - 1].c, stops[i].c, t);
+      return Color.lerp(stops[i - 1].c, stops[i].c, t)!;
     }
   }
   return stops.last.c;
 }
 
-// Category UPPER boundaries (not midpoints) for crisp marker colors.
-const List<_Stop> _aqiBands = [
-  _Stop(50, _green),
-  _Stop(100, _yellow),
-  _Stop(150, _orange),
-  _Stop(200, _red),
-  _Stop(300, _purple),
-  _Stop(500, _maroon),
-];
-const List<_Stop> _pm25Bands = [
-  _Stop(9, _green),
-  _Stop(35.4, _yellow),
-  _Stop(55.4, _orange),
-  _Stop(125.4, _red),
-  _Stop(225.4, _purple),
-  _Stop(500.4, _maroon),
-];
-const List<_Stop> _pm10Bands = [
-  _Stop(54, _green),
-  _Stop(154, _yellow),
-  _Stop(254, _orange),
-  _Stop(354, _red),
-  _Stop(424, _purple),
-  _Stop(604, _maroon),
+// --- PM -> AQI sub-index (US EPA, 2024 PM2.5 table) --------------------------
+// (concentration low, high, AQI low, high)
+const List<List<double>> _pm25Breakpoints = [
+  [0.0, 9.0, 0, 50],
+  [9.1, 35.4, 51, 100],
+  [35.5, 55.4, 101, 150],
+  [55.5, 125.4, 151, 200],
+  [125.5, 225.4, 201, 300],
+  [225.5, 325.4, 301, 500],
 ];
 
-/// Nearest category color (stepped) — finds the first band whose ceiling >= value.
-Color _stepped(List<_Stop> bands, double value) {
-  for (final s in bands) {
-    if (value <= s.v) return s.c;
+const List<List<double>> _pm10Breakpoints = [
+  [0, 54, 0, 50],
+  [55, 154, 51, 100],
+  [155, 254, 101, 150],
+  [255, 354, 151, 200],
+  [355, 424, 201, 300],
+  [425, 604, 301, 500],
+];
+
+double _subIndex(List<List<double>> table, double conc) {
+  if (conc <= 0) return 0;
+  for (final bp in table) {
+    if (conc <= bp[1]) {
+      // Values in the gap between two bands (9.0 to 9.1) clamp to the band start.
+      final span = bp[1] - bp[0];
+      final t = span <= 0 ? 0.0 : ((conc - bp[0]) / span).clamp(0.0, 1.0);
+      return bp[2] + (bp[3] - bp[2]) * t;
+    }
   }
-  return bands.last.c;
+  return 500;
 }
 
-List<_Stop>? _bandsFor(SensorParameter p) {
-  switch (p) {
-    case SensorParameter.aqi:
-      return _aqiBands;
-    case SensorParameter.pm25:
-      return _pm25Bands;
-    case SensorParameter.pm10:
-      return _pm10Bands;
-    case SensorParameter.temperature:
-    case SensorParameter.humidity:
-      return null;
-  }
-}
+/// AQI sub-index for a PM2.5 concentration (µg/m³), continuous (not rounded).
+double aqiFromPm25(double pm25) => _subIndex(_pm25Breakpoints, pm25);
 
-// Temperature gradient: cold (blue) -> comfortable (green) -> hot (red).
-Color _temperatureColor(double c) {
-  if (c <= 20) {
-    return _lerp(const Color(0xFF2166AC), const Color(0xFF66BD63), c / 20.0);
-  }
-  return _lerp(const Color(0xFF66BD63), const Color(0xFFD73027), (c - 20) / 20.0);
-}
+/// AQI sub-index for a PM10 concentration (µg/m³), continuous (not rounded).
+double aqiFromPm10(double pm10) => _subIndex(_pm10Breakpoints, pm10);
 
-// Humidity gradient: dry (tan) -> humid (blue), 0%..100%.
-Color _humidityColor(double h) =>
-    _lerp(const Color(0xFFD9B38C), const Color(0xFF2166AC), h / 100.0);
-
-List<_Stop>? _stopsFor(SensorParameter p) {
-  switch (p) {
-    case SensorParameter.aqi:
-      return _aqiStops;
-    case SensorParameter.pm25:
-      return _pm25Stops;
-    case SensorParameter.pm10:
-      return _pm10Stops;
-    case SensorParameter.temperature:
-    case SensorParameter.humidity:
-      return null; // handled by their own gradients
-  }
-}
-
-/// Stepped (categorical) color — used for markers.
+/// The color a [value] of parameter [p] is shown in.
 Color colorForParameter(SensorParameter p, double value) {
-  final bands = _bandsFor(p);
-  if (bands != null) return _stepped(bands, value);
-  return p == SensorParameter.temperature
-      ? _temperatureColor(value)
-      : _humidityColor(value);
+  switch (p) {
+    case SensorParameter.aqi:
+      return gradientColor(aqiStops, value);
+    case SensorParameter.pm25:
+      return gradientColor(aqiStops, aqiFromPm25(value));
+    case SensorParameter.pm10:
+      return gradientColor(aqiStops, aqiFromPm10(value));
+    case SensorParameter.temperature:
+      return gradientColor(temperatureStops, value);
+    case SensorParameter.humidity:
+      return gradientColor(humidityStops, value);
+  }
 }
 
-/// Continuous spectrum color — used for the interpolated heatmap.
-Color colorForParameterSmooth(SensorParameter p, double value) {
-  final stops = _stopsFor(p);
-  if (stops != null) return _gradient(stops, value);
-  return p == SensorParameter.temperature
-      ? _temperatureColor(value)
-      : _humidityColor(value);
+/// Gradient stops for drawing a legend of parameter [p], in display units.
+/// PM2.5 and PM10 are expressed in their own concentrations.
+List<ColorStop> legendStopsFor(SensorParameter p) {
+  switch (p) {
+    case SensorParameter.aqi:
+      return aqiStops;
+    case SensorParameter.pm25:
+      return [
+        for (final a in aqiStops) ColorStop(_pmAt(_pm25Breakpoints, a.v), a.c)
+      ];
+    case SensorParameter.pm10:
+      return [
+        for (final a in aqiStops) ColorStop(_pmAt(_pm10Breakpoints, a.v), a.c)
+      ];
+    case SensorParameter.temperature:
+      return temperatureStops;
+    case SensorParameter.humidity:
+      return humidityStops;
+  }
+}
+
+double _pmAt(List<List<double>> table, double aqi) {
+  for (final bp in table) {
+    if (aqi <= bp[3]) {
+      final t = (aqi - bp[2]) / (bp[3] - bp[2]);
+      return bp[0] + (bp[1] - bp[0]) * t.clamp(0.0, 1.0);
+    }
+  }
+  return table.last[1];
+}
+
+// --- Contrast ---------------------------------------------------------------
+
+/// WCAG contrast ratio between two colors (1 to 21).
+double contrastRatio(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final hi = math.max(la, lb);
+  final lo = math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/// Black or white, whichever reads better on [background].
+Color textColorOn(Color background) {
+  const dark = Color(0xFF111111);
+  const light = Color(0xFFFFFFFF);
+  return contrastRatio(background, dark) >= contrastRatio(background, light)
+      ? dark
+      : light;
 }

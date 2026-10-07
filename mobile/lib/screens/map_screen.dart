@@ -293,12 +293,15 @@ class _MapScreenState extends State<MapScreen> {
             MarkerLayer(
               markers: sensors.map((sensor) {
                 final reading = sensor.latestReading!;
-                final value = reading.valueFor(param);
-                final color = value == null
-                    ? Colors.grey
+                final status = reading.healthStatus;
+                final value = status == 'offline' ? null : reading.valueFor(param);
+                // Stale, unreliable and offline sensors are gray: their number
+                // is not a current reading of the air.
+                final color = (value == null || reading.isUnhealthy)
+                    ? kInactiveGray
                     : colorForParameter(param, value);
                 final label = value == null
-                    ? '—'
+                    ? '-'
                     : (param == SensorParameter.aqi
                         ? value.toInt().toString()
                         : value.toStringAsFixed(0));
@@ -311,7 +314,7 @@ class _MapScreenState extends State<MapScreen> {
                     child: _SensorMarker(
                       color: color,
                       label: label,
-                      flagged: reading.healthStatus != 'ok',
+                      status: status,
                     ),
                   ),
                 );
@@ -354,25 +357,36 @@ class _MapScreenState extends State<MapScreen> {
   }
 }
 
-/// A circular sensor marker. When [flagged] it shows a warning badge to
-/// indicate the sensor is degraded/stale/offline.
+/// A circular sensor marker. The ring and a small badge show a problem status:
+/// a clock for stale data, "!" for unreliable, and a dot for degraded.
 class _SensorMarker extends StatelessWidget {
   const _SensorMarker({
     required this.color,
     required this.label,
-    required this.flagged,
+    required this.status,
   });
 
   final Color color;
   final String label;
-  final bool flagged;
+  final String status;
 
   @override
   Widget build(BuildContext context) {
-    // Pick a legible text color: black on bright fills (green/yellow), white on
-    // dark fills (red/purple/maroon).
-    final textColor =
-        color.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+    final textColor = textColorOn(color);
+    final surface = Theme.of(context).colorScheme.surface;
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    Widget? badge;
+    if (status == 'stale') {
+      badge = Icon(Icons.schedule, size: 12, color: surface);
+    } else if (status == 'unreliable') {
+      badge = Text('!',
+          style: TextStyle(
+              color: surface, fontSize: 11, fontWeight: FontWeight.w900));
+    } else if (status == 'degraded') {
+      badge = Text('~',
+          style: TextStyle(
+              color: surface, fontSize: 12, fontWeight: FontWeight.w900));
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -380,14 +394,8 @@ class _SensorMarker extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 2),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black26,
-                blurRadius: 4,
-                offset: Offset(0, 2),
-              ),
-            ],
+            // Thin outline in the text color keeps the marker legible on any map tile.
+            border: Border.all(color: surface, width: 2),
           ),
           child: Center(
             child: Text(
@@ -400,11 +408,17 @@ class _SensorMarker extends StatelessWidget {
             ),
           ),
         ),
-        if (flagged)
-          const Positioned(
-            top: -2,
-            right: -2,
-            child: Icon(Icons.warning, size: 16, color: Colors.amber),
+        if (badge != null)
+          Positioned(
+            top: -3,
+            right: -3,
+            child: Container(
+              width: 18,
+              height: 18,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: onSurface, shape: BoxShape.circle),
+              child: badge,
+            ),
           ),
       ],
     );
@@ -509,7 +523,7 @@ _HeatmapGrid _computeHeatmapGrid(List<Sensor> sensors, SensorParameter parameter
 
       final value = exact ?? (sumW > 0 ? sumWV / sumW : null);
       if (value == null) continue;
-      points.add(_HeatmapGridPoint(lat, lon, colorForParameterSmooth(parameter, value)));
+      points.add(_HeatmapGridPoint(lat, lon, colorForParameter(parameter, value)));
     }
   }
   return _HeatmapGrid(points, latStep, lonStep);

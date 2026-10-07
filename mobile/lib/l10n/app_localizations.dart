@@ -40,6 +40,13 @@ class AppLocalizations {
       'temperature': 'Temperature',
       'humidity': 'Humidity',
       'tenMinAverage': '10-minute average',
+      'statusOk': 'OK',
+      'statusDegraded': 'Degraded',
+      'statusStale': 'Stale',
+      'statusUnreliable': 'Unreliable',
+      'statusOffline': 'Offline',
+      'estTemperature': 'Estimated temperature',
+      'relHumidity': 'Relative humidity',
       'pressure': 'Pressure',
       'location': 'Location',
       'noSensors': 'No sensors available',
@@ -116,6 +123,13 @@ class AppLocalizations {
       'temperature': 'טמפרטורה',
       'humidity': 'לחות',
       'tenMinAverage': 'ממוצע 10 דקות',
+      'statusOk': 'תקין',
+      'statusDegraded': 'איכות מופחתת',
+      'statusStale': 'נתונים ישנים',
+      'statusUnreliable': 'לא אמין',
+      'statusOffline': 'לא מחובר',
+      'estTemperature': 'טמפרטורה (משוערת)',
+      'relHumidity': 'לחות יחסית',
       'pressure': 'לחץ',
       'location': 'מיקום',
       'noSensors': 'אין חיישנים זמינים',
@@ -194,6 +208,13 @@ class AppLocalizations {
   String get temperature => _t('temperature');
   String get humidity => _t('humidity');
   String get tenMinAverage => _t('tenMinAverage');
+  String get statusOk => _t('statusOk');
+  String get statusDegraded => _t('statusDegraded');
+  String get statusStale => _t('statusStale');
+  String get statusUnreliable => _t('statusUnreliable');
+  String get statusOffline => _t('statusOffline');
+  String get estTemperature => _t('estTemperature');
+  String get relHumidity => _t('relHumidity');
   String get pressure => _t('pressure');
   String get location => _t('location');
   String get noSensors => _t('noSensors');
@@ -247,6 +268,14 @@ class AppLocalizations {
   String get locationNotFound => _t('locationNotFound');
   String get serverUnreachable => _t('serverUnreachable');
   String get searchFailed => _t('searchFailed');
+
+  /// "No update for 23 min" (stale sensors).
+  String noUpdateFor(int mins) {
+    final text = mins >= 120
+        ? (locale.languageCode == 'he' ? '${mins ~/ 60} שעות' : '${mins ~/ 60} h')
+        : (locale.languageCode == 'he' ? '$mins דק׳' : '$mins min');
+    return locale.languageCode == 'he' ? 'אין עדכון כבר $text' : 'No update for $text';
+  }
 
   /// "Updated 3 min ago" for a reading/refresh time.
   String updatedAgo(DateTime time) {
