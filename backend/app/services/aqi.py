@@ -40,6 +40,7 @@ USAGE:
 """
 
 from enum import Enum
+import math
 from typing import Tuple, Optional
 from dataclasses import dataclass
 
@@ -115,7 +116,7 @@ US_EPA_PM25_BREAKPOINTS: Tuple[AQIBreakpoint, ...] = (
     AQIBreakpoint(35.5, 55.4, 101, 150, AQICategory.UNHEALTHY_SENSITIVE),
     AQIBreakpoint(55.5, 125.4, 151, 200, AQICategory.UNHEALTHY),
     AQIBreakpoint(125.5, 225.4, 201, 300, AQICategory.VERY_UNHEALTHY),
-    AQIBreakpoint(225.5, 500.4, 301, 500, AQICategory.HAZARDOUS),
+    AQIBreakpoint(225.5, 325.4, 301, 500, AQICategory.HAZARDOUS),
 )
 
 # =============================================================================
@@ -224,7 +225,7 @@ def _linear_interpolation(
         return i_low
     
     aqi = ((i_high - i_low) / (c_high - c_low)) * (c - c_low) + i_low
-    return round(aqi)
+    return math.floor(aqi + 0.5)
 
 
 def _find_breakpoint(
@@ -273,14 +274,14 @@ def calculate_aqi_epa(pm2_5: float) -> Tuple[int, AQICategory]:
     if pm2_5 is None or pm2_5 < 0:
         return (0, AQICategory.UNKNOWN)
     
-    # Truncate to 1 decimal place per EPA guidelines
-    pm2_5 = round(pm2_5, 1)
-    
-    # Cap at maximum (beyond 500.4 is still Hazardous)
-    if pm2_5 > 500.4:
+    # PM2.5 is reported to 1 decimal place (half-up, like PurpleAir's code;
+    # Python's round() is banker's rounding and float-fuzzy at x.x5).
+    pm2_5 = math.floor(pm2_5 * 10 + 0.5) / 10
+
+    # Above the top breakpoint the index is capped at 500 (still Hazardous).
+    if pm2_5 > 325.4:
         return (500, AQICategory.HAZARDOUS)
-    
-    # Find breakpoint and calculate
+
     bp = _find_breakpoint(pm2_5, US_EPA_PM25_BREAKPOINTS)
     if bp is None:
         return (0, AQICategory.UNKNOWN)

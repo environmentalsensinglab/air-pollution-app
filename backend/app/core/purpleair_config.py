@@ -165,12 +165,10 @@ SELECTED_FIELDS = ",".join([
     # === Identification (always needed) ===
     "name",              # Sensor name from PurpleAir
     "sensor_index",      # Unique sensor ID
-    "location_type",     # "indoor" or "outside"
 
     # === Location (useful for mapping) ===
     "latitude",          # Decimal degrees (-90 to 90)
     "longitude",         # Decimal degrees (-180 to 180)
-    "altitude",          # Meters above sea level
 
     # === AIR QUALITY - Mass Concentration (μg/m³) - DUAL CHANNEL SUPPORT ===
     # Channel A (individual data)
@@ -188,6 +186,10 @@ SELECTED_FIELDS = ",".join([
     "pm2.5_atm",         # Average PM2.5 (A+B, excluding downgraded channels)
     "pm10.0_atm",        # Average PM10.0 (A+B, excluding downgraded channels)
 
+    # PurpleAir's own 10-minute running average of ATM PM2.5 (outdoor sensors).
+    # This is the value map.purpleair.com's default AQI view is computed from.
+    "pm2.5_10minute",
+
     # === AIR QUALITY - CF=1 channel (µg/m³) - REQUIRED for US EPA correction ===
     # PurpleAir's default "US EPA" map conversion applies the Barkjohn et al.
     # (2021) humidity correction to CF=1 PM2.5 (NOT the "atm" variant above)
@@ -197,15 +199,12 @@ SELECTED_FIELDS = ",".join([
     "pm1.0_cf_1_b", "pm2.5_cf_1_b", "pm10.0_cf_1_b",
     "pm1.0_cf_1", "pm2.5_cf_1", "pm10.0_cf_1",
 
-    # NOTE on AQI input: verified live against map.purpleair.com
-    # (2026-09-16) — the map's "US EPA PM2.5 (AQI) 10-minute" layer computes
-    # AQI from RAW, uncorrected 10-minute-averaged atm PM2.5, NOT the
-    # Barkjohn/CF=1-corrected value the "US EPA" name might suggest. The
-    # Groups /members endpoint has no pre-averaged field, so we compute the
-    # 10-minute window average ourselves from recent stored readings (see
-    # purpleair_poller._finalize_window_aqi). cf_1 is still fetched and
-    # correction still computed, but only stored as diagnostic data
-    # (pm2_5_corrected) — it does not drive aqi_value or the main PM2.5.
+    # NOTE on AQI input: map.purpleair.com's default view ("US EPA PM2.5 AQI",
+    # 10-minute, conversion None) applies the EPA breakpoints to PurpleAir's own
+    # "pm2.5_10minute" field (verified live, 2026-10-07). We use that same field
+    # and port their formula (services/aqi.py), so the numbers match exactly.
+    # cf_1 is still fetched: with humidity it feeds the Barkjohn correction,
+    # which is stored as diagnostic data only (pm2_5_corrected).
 
     # === ENVIRONMENTAL SENSORS - DUAL CHANNEL ===
     # Channel A environmental data
@@ -253,6 +252,7 @@ SELECTED_FIELDS = ",".join([
     "uptime",            # Minutes since last reboot
     "last_seen",         # Unix timestamp of last reported data
     "confidence",        # Data quality confidence (0-100%)
+    "channel_flags",     # 0 ok, 1 A downgraded, 2 B downgraded, 3 both
 ])
 
 # ============================================================================

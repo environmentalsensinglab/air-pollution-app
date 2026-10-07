@@ -45,7 +45,7 @@ class Reading {
   final String channelBStatus;
   final double? confidence;
 
-  // Overall anomaly flag: "ok" | "degraded" | "stale" | "offline"
+  // Overall anomaly flag: "ok" | "degraded" | "unreliable" | "stale" | "offline"
   final String healthStatus;
   final String? healthReason;
 
@@ -146,7 +146,10 @@ class Reading {
       };
 
   /// True when the sensor's data should not be trusted for map coloring.
-  bool get isUnhealthy => healthStatus == 'offline' || healthStatus == 'stale';
+  bool get isUnhealthy =>
+      healthStatus == 'offline' ||
+      healthStatus == 'stale' ||
+      healthStatus == 'unreliable';
 
   /// Return the numeric value for a given coloring parameter.
   double? valueFor(SensorParameter p) {
