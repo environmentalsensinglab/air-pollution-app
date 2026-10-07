@@ -180,6 +180,7 @@ class PurpleAirPoller:
         """
         results = {
             "inserted": 0,
+            "duplicates": 0,
             "failed": 0,
             "errors": [],
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -253,21 +254,13 @@ class PurpleAirPoller:
                                 f"({member.get('name')})"
                             )
 
+                        # Keep name/position current (sensors get renamed or moved).
+                        await self._refresh_sensor_metadata(sensor_repo, sensor, member)
+
                         # Parse member data into ReadingCreate
                         reading = self._parse_purpleair_response(
                             member, sensor.id
                         )
-                        # Refine AQI using the 10-minute window average of atm
-                        # PM2.5 from recent readings (matches PurpleAir's map).
-                        # Never let this optional refinement drop a reading — keep
-                        # the provisional AQI if the window query fails.
-                        try:
-                            await self._finalize_window_aqi(reading)
-                        except Exception as e:
-                            logger.warning(
-                                f"Window-average AQI failed for sensor "
-                                f"{sensor_index}, using provisional: {e}"
-                            )
                         readings_to_insert.append(reading)
 
                     except Exception as e:
@@ -286,8 +279,12 @@ class PurpleAirPoller:
                         inserted = await reading_repo.create_bulk(
                             readings_to_insert
                         )
-                        results["inserted"] = len(inserted)
-                        logger.info(f"Inserted {len(inserted)} readings")
+                        results["inserted"] = inserted
+                        results["duplicates"] = len(readings_to_insert) - inserted
+                        logger.info(
+                            f"Inserted {inserted} new readings "
+                            f"({len(readings_to_insert) - inserted} already stored)"
+                        )
                         try:
                             await cache.delete(CacheKeys.SENSORS_LIST)
                         except Exception as cache_err:
@@ -303,16 +300,6 @@ class PurpleAirPoller:
             logger.exception(f"Polling orchestration failed: {e}")
             results["errors"].append({"error": str(e)})
             return results
-
-        # === Step 4: Cleanup Old Data ===
-        if AUTO_CLEANUP_ENABLED:
-            try:
-                await self._cleanup_old_readings()
-                logger.info(
-                    f"Cleaned up readings older than {DATA_RETENTION_DAYS} days"
-                )
-            except Exception as e:
-                logger.error(f"Cleanup failed (continuing anyway): {e}")
 
         logger.info(
             f"Poll cycle complete: "
@@ -396,11 +383,11 @@ class PurpleAirPoller:
             logger.error(f"Failed to fetch sensors in bounds: {e}")
             raise
 
-    async def _cleanup_old_readings(self):
+    async def _cleanup_old_readings(self) -> int:
         """
         Delete readings older than DATA_RETENTION_DAYS.
         
-        CALLED BY: poll_all_monitored_sensors() (after insert)
+        CALLED BY: the daily run_maintenance Celery task
         
         WHY THIS METHOD:
         - Database never grows unbounded
@@ -417,19 +404,22 @@ class PurpleAirPoller:
         - Doesn't raise - just logs warning
         - Failure here doesn't stop data ingestion
         """
-        async with AsyncSessionLocal() as session:
-            cutoff_date = datetime.now(timezone.utc) - timedelta(
-                days=DATA_RETENTION_DAYS
-            )
-            
-            stmt = delete(Reading).where(Reading.timestamp < cutoff_date)
-            result = await session.execute(stmt)
-            await session.commit()
-            
-            logger.info(
-                f"Cleanup: Deleted {result.rowcount} readings older than "
-                f"{DATA_RETENTION_DAYS} days (before {cutoff_date.isoformat()})"
-            )
+        cutoff_date = datetime.now(timezone.utc) - timedelta(days=DATA_RETENTION_DAYS)
+        total = 0
+        # Batches keep each transaction short and the table lock-free for polls.
+        while True:
+            async with AsyncSessionLocal() as session:
+                ids = select(Reading.id).where(Reading.timestamp < cutoff_date).limit(5000)
+                result = await session.execute(delete(Reading).where(Reading.id.in_(ids)))
+                await session.commit()
+            total += result.rowcount
+            if result.rowcount < 5000:
+                break
+        logger.info(
+            f"Cleanup: deleted {total} readings older than "
+            f"{DATA_RETENTION_DAYS} days (before {cutoff_date.isoformat()})"
+        )
+        return total
 
     def _parse_purpleair_response(
         self, api_data: dict, sensor_id: str
@@ -574,20 +564,28 @@ class PurpleAirPoller:
         humidity_avg = self._combined_or_avg(api_data.get("humidity"), humidity_a, humidity_b, channel_a_status, channel_b_status)
         pressure_avg = self._combined_or_avg(api_data.get("pressure"), pressure_a, pressure_b, channel_a_status, channel_b_status)
 
-        # === STEP 7: Provisional AQI from the real-time reading ===
-        # AQI is computed from RAW, uncorrected atm PM2.5 — verified live
-        # against map.purpleair.com's "US EPA PM2.5 (AQI) 10-minute" layer
-        # (see _compute_aqi's docstring). The site uses a 10-minute AVERAGE;
-        # this bounding-box query only gives real-time values, so we refine
-        # this with the 10-min window average in the polling loop (which has
-        # DB access). This single-reading value is a safe fallback.
+        # === STEP 7: AQI from PurpleAir's own 10-minute average ===
+        # PurpleAir's default map view applies the EPA breakpoints to its own
+        # "pm2.5_10minute" field, so we do exactly the same (falling back to the
+        # real-time value only if PurpleAir omitted the field).
+        pm2_5_10min = api_data.get("pm2.5_10minute")
         aqi_value, aqi_category, aqi_color, pm2_5_corrected = self._compute_aqi(
-            pm2_5_avg, pm2_5_cf_1_avg, humidity_avg
+            pm2_5_10min if pm2_5_10min is not None else pm2_5_avg,
+            pm2_5_cf_1_avg,
+            humidity_avg,
         )
 
         # === STEP 7b: Derive overall sensor health / anomaly flag ===
         confidence = api_data.get("confidence")
         last_seen = api_data.get("last_seen")
+        channel_flags = api_data.get("channel_flags")
+        # The channel(s) PurpleAir still trusts, for the dead-laser check.
+        if channel_flags == 1:
+            usable_pm2_5, usable_count_0_3 = pm2_5_atm_b, api_data.get("0.3_um_count_b")
+        elif channel_flags == 2:
+            usable_pm2_5, usable_count_0_3 = pm2_5_atm_a, api_data.get("0.3_um_count_a")
+        else:
+            usable_pm2_5, usable_count_0_3 = pm2_5_avg, api_data.get("0.3_um_count")
         health_status, health_reason = assess_sensor_health(
             channel_a_status=channel_a_status,
             channel_b_status=channel_b_status,
@@ -596,6 +594,9 @@ class PurpleAirPoller:
             confidence=confidence,
             last_seen=last_seen,
             polling_interval_seconds=POLLING_INTERVAL_SECONDS,
+            channel_flags=channel_flags,
+            usable_pm2_5=usable_pm2_5,
+            usable_count_0_3=usable_count_0_3,
         )
 
         # === STEP 8: Extract Particle Counts (Channel A) ===
@@ -615,16 +616,23 @@ class PurpleAirPoller:
         pm10_0_um_count_b = api_data.get("10.0_um_count_b")
 
         # === STEP 10: Calculate Particle Count Averages ===
-        pm0_3_um_count_avg = self._calculate_average(pm0_3_um_count_a, pm0_3_um_count_b, channel_a_status, channel_b_status)
-        pm0_5_um_count_avg = self._calculate_average(pm0_5_um_count_a, pm0_5_um_count_b, channel_a_status, channel_b_status)
-        pm1_0_um_count_avg = self._calculate_average(pm1_0_um_count_a, pm1_0_um_count_b, channel_a_status, channel_b_status)
-        pm2_5_um_count_avg = self._calculate_average(pm2_5_um_count_a, pm2_5_um_count_b, channel_a_status, channel_b_status)
-        pm5_0_um_count_avg = self._calculate_average(pm5_0_um_count_a, pm5_0_um_count_b, channel_a_status, channel_b_status)
-        pm10_0_um_count_avg = self._calculate_average(pm10_0_um_count_a, pm10_0_um_count_b, channel_a_status, channel_b_status)
+        pm0_3_um_count_avg = self._combined_or_avg(api_data.get("0.3_um_count"), pm0_3_um_count_a, pm0_3_um_count_b, channel_a_status, channel_b_status)
+        pm0_5_um_count_avg = self._combined_or_avg(api_data.get("0.5_um_count"), pm0_5_um_count_a, pm0_5_um_count_b, channel_a_status, channel_b_status)
+        pm1_0_um_count_avg = self._combined_or_avg(api_data.get("1.0_um_count"), pm1_0_um_count_a, pm1_0_um_count_b, channel_a_status, channel_b_status)
+        pm2_5_um_count_avg = self._combined_or_avg(api_data.get("2.5_um_count"), pm2_5_um_count_a, pm2_5_um_count_b, channel_a_status, channel_b_status)
+        pm5_0_um_count_avg = self._combined_or_avg(api_data.get("5.0_um_count"), pm5_0_um_count_a, pm5_0_um_count_b, channel_a_status, channel_b_status)
+        pm10_0_um_count_avg = self._combined_or_avg(api_data.get("10.0_um_count"), pm10_0_um_count_a, pm10_0_um_count_b, channel_a_status, channel_b_status)
+
+        # Stamp the row with PurpleAir's own last_seen so an unchanged report
+        # polled twice maps to the same (sensor, timestamp) and is stored once.
+        reading_time = (
+            datetime.fromtimestamp(last_seen, tz=timezone.utc)
+            if last_seen else datetime.now(timezone.utc)
+        )
 
         # Create Reading object with all dual-channel fields
         reading_data = ReadingCreate(
-            timestamp=datetime.now(timezone.utc),
+            timestamp=reading_time,
             sensor_id=sensor_id,  # Already looked up UUID
 
             # === CHANNEL A DATA ===
@@ -668,7 +676,7 @@ class PurpleAirPoller:
             pm1_0_cf_1=pm1_0_cf_1_avg,
             pm2_5_cf_1=pm2_5_cf_1_avg,
             pm10_0_cf_1=pm10_0_cf_1_avg,
-            pm2_5_10min=None,  # filled with the 10-min window average in the loop
+            pm2_5_10min=pm2_5_10min,
             pm2_5_corrected=pm2_5_corrected,
             temperature_c=temperature_avg,
             humidity=humidity_avg,
@@ -686,6 +694,10 @@ class PurpleAirPoller:
             channel_disagreement=channel_disagreement,
             channel_disagreement_percent=channel_disagreement_percent,
             confidence=confidence,
+            channel_flags=channel_flags,
+            rssi=api_data.get("rssi"),
+            uptime=api_data.get("uptime"),
+            ingest_version=2,
             health_status=health_status,
             health_reason=health_reason,
 
@@ -787,53 +799,19 @@ class PurpleAirPoller:
             logger.warning(f"AQI calculation failed for PM2.5={aqi_input}: {e}")
             return None, None, None, pm2_5_corrected
 
-    async def _finalize_window_aqi(self, reading) -> None:
-        """
-        Replace the provisional (single-reading) AQI with one based on the
-        10-minute window average of RAW atm PM2.5, matching what
-        map.purpleair.com's "US EPA PM2.5 (AQI) 10-minute" layer actually
-        shows (verified against live data — see _compute_aqi's docstring).
-
-        Also averages CF=1 PM2.5 and humidity over the same window to produce
-        a windowed pm2_5_corrected value (diagnostic only, not used for AQI).
-
-        Uses its OWN session so a read failure can't poison the insert's
-        transaction.
-        """
-        cutoff = datetime.now(timezone.utc) - timedelta(minutes=10)
-        async with AsyncSessionLocal() as read_session:
-            repo = ReadingRepository(read_session)
-            recent = await repo.get_recent_pm25_window_samples(reading.sensor_id, cutoff)
-
-        atm_samples = [row.pm2_5 for row in recent if row.pm2_5 is not None]
-        if reading.pm2_5 is not None:
-            atm_samples.append(reading.pm2_5)
-        atm_window_avg = sum(atm_samples) / len(atm_samples) if atm_samples else None
-
-        cf1_samples = [row.pm2_5_cf_1 for row in recent if row.pm2_5_cf_1 is not None]
-        if reading.pm2_5_cf_1 is not None:
-            cf1_samples.append(reading.pm2_5_cf_1)
-        cf1_window_avg = sum(cf1_samples) / len(cf1_samples) if cf1_samples else None
-
-        rh_samples = [row.humidity for row in recent if row.humidity is not None]
-        if reading.humidity is not None:
-            rh_samples.append(reading.humidity)
-        rh_window_avg = sum(rh_samples) / len(rh_samples) if rh_samples else None
-
-        if atm_window_avg is None and cf1_window_avg is None:
-            return  # nothing to average; keep the provisional value
-
-        reading.pm2_5_10min = atm_window_avg if atm_window_avg is not None else reading.pm2_5
-        aqi_value, aqi_category, aqi_color, pm2_5_corrected = self._compute_aqi(
-            atm_window_avg if atm_window_avg is not None else reading.pm2_5,
-            cf1_window_avg,
-            rh_window_avg if rh_window_avg is not None else reading.humidity,
-        )
-        if aqi_value is not None:
-            reading.aqi_value = aqi_value
-            reading.aqi_category = aqi_category
-            reading.aqi_color = aqi_color
-        reading.pm2_5_corrected = pm2_5_corrected
+    async def _refresh_sensor_metadata(self, sensor_repo, sensor, member: dict) -> None:
+        """Update a sensor's name/position when PurpleAir reports a change."""
+        changes = {}
+        name = member.get("name")
+        lat, lon = member.get("latitude"), member.get("longitude")
+        if name and name != sensor.name:
+            changes["name"] = name
+        if lat is not None and lon is not None and (
+            abs(float(lat) - sensor.lat) > 1e-6 or abs(float(lon) - sensor.lon) > 1e-6
+        ):
+            changes["lat"], changes["lon"] = float(lat), float(lon)
+        if changes:
+            await sensor_repo.update(sensor.id, changes)
 
     def _combined_or_avg(
         self, combined: Optional[float],

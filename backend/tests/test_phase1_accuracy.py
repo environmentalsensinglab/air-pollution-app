@@ -1,0 +1,144 @@
+"""
+Phase 1 (data accuracy) tests: PurpleAir-parity AQI, 10-minute field, last_seen
+stamping, unreliable-sensor rules and serving-time behaviour.
+"""
+
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.models.reading import Reading
+from app.repositories.reading import STALE_AFTER, serialize_reading
+from app.services.aqi import calculate_aqi_epa
+from app.services.sensor_health import assess_sensor_health
+from app.workers.purpleair_poller import PurpleAirPoller
+
+NOW = datetime(2026, 10, 7, 12, 0, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    "pm25, aqi, category",
+    [
+        (5.1, 28, "Good"),             # Har Hazon 556, atm
+        (8.6, 48, "Good"),             # Har Hazon 556, 10-minute
+        (9.0, 50, "Good"),
+        (9.05, 51, "Moderate"),        # rounds to 9.1
+        (9.1, 51, "Moderate"),
+        (35.4, 100, "Moderate"),
+        (35.45, 101, "Unhealthy for Sensitive Groups"),
+        (55.4, 150, "Unhealthy for Sensitive Groups"),
+        (125.4, 200, "Unhealthy"),
+        (225.4, 300, "Very Unhealthy"),
+        (225.5, 301, "Hazardous"),
+        (325.4, 500, "Hazardous"),
+        (900.0, 500, "Hazardous"),
+    ],
+)
+def test_aqi_golden_vectors(pm25, aqi, category):
+    value, cat = calculate_aqi_epa(pm25)
+    assert value == aqi
+    assert cat.value == category
+
+
+def _member(**overrides):
+    member = {
+        "sensor_index": 1,
+        "pm2.5_atm_a": 5.0, "pm2.5_atm_b": 5.2, "pm2.5_atm": 5.1,
+        "pm2.5_10minute": 8.6,
+        "pm2.5_cf_1_a": 5.0, "pm2.5_cf_1_b": 5.2, "pm2.5_cf_1": 5.1,
+        "temperature_a": 90.0, "temperature_b": 90.0, "temperature": 90.0,
+        "humidity_a": 40, "humidity_b": 40, "humidity": 40,
+        "0.3_um_count": 800.0, "0.3_um_count_a": 800.0, "0.3_um_count_b": 800.0,
+        "confidence": 100, "channel_flags": 0,
+        "rssi": -60, "uptime": 1234,
+        "last_seen": int(NOW.timestamp()),
+    }
+    member.update(overrides)
+    return member
+
+
+@pytest.fixture
+def poller():
+    return PurpleAirPoller()
+
+
+def test_aqi_comes_from_pm25_10minute_not_realtime(poller):
+    reading = poller._parse_purpleair_response(_member(), uuid.uuid4())
+    assert reading.pm2_5_10min == 8.6
+    assert reading.pm2_5 == 5.1
+    assert reading.aqi_value == 48  # 10-minute 8.6, not real-time 5.1 (28)
+
+
+def test_falls_back_to_realtime_when_10minute_missing(poller):
+    reading = poller._parse_purpleair_response(_member(**{"pm2.5_10minute": None}), uuid.uuid4())
+    assert reading.aqi_value == 28
+
+
+def test_reading_is_stamped_with_last_seen_and_diagnostics(poller):
+    reading = poller._parse_purpleair_response(_member(), uuid.uuid4())
+    assert reading.timestamp == NOW
+    assert (reading.channel_flags, reading.rssi, reading.uptime) == (0, -60, 1234)
+    assert reading.ingest_version == 2
+    assert reading.pm0_3_um_count == 800.0  # PurpleAir's combined count field
+
+
+def _health(**kw):
+    args = dict(
+        channel_a_status="healthy", channel_b_status="healthy",
+        channel_disagreement=False, confidence=100, last_seen=int(NOW.timestamp()),
+        polling_interval_seconds=300, channel_flags=0, now=NOW,
+    )
+    args.update(kw)
+    return assess_sensor_health(**args)[0]
+
+
+@pytest.mark.parametrize(
+    "kwargs, expected",
+    [
+        ({}, "ok"),
+        ({"channel_flags": 3}, "unreliable"),                                   # U1
+        ({"channel_flags": 1, "usable_pm2_5": 0.2}, "unreliable"),              # U2 near zero
+        ({"channel_flags": 2, "usable_pm2_5": 9.0, "usable_count_0_3": 0}, "unreliable"),  # U2 dead laser
+        ({"channel_flags": 1, "usable_pm2_5": 9.0, "usable_count_0_3": 500}, "ok"),
+        ({"confidence": 10}, "unreliable"),                                     # U3
+        ({"confidence": 10, "channel_flags": 1, "usable_pm2_5": 9.0}, "degraded"),  # one channel flagged + low confidence stays degraded
+        ({"confidence": 50}, "degraded"),
+        ({"channel_b_status": "missing", "usable_pm2_5": 9.0}, "degraded"),
+        ({"channel_a_status": "missing", "channel_b_status": "missing"}, "offline"),
+        ({"last_seen": int(NOW.timestamp()) - 1800}, "stale"),
+        # precedence: offline > unreliable > stale
+        ({"channel_flags": 3, "last_seen": int(NOW.timestamp()) - 1800}, "unreliable"),
+        ({"channel_a_status": "missing", "channel_b_status": "missing", "channel_flags": 3}, "offline"),
+    ],
+)
+def test_health_rules(kwargs, expected):
+    assert _health(**kwargs) == expected
+
+
+def _reading(age_minutes, health="ok"):
+    return Reading(
+        id=uuid.uuid4(), sensor_id=uuid.uuid4(),
+        timestamp=datetime.now(timezone.utc) - timedelta(minutes=age_minutes),
+        pm2_5=5.1, pm2_5_10min=8.6, aqi_value=48,
+        temperature_c=30.0, temperature_est_c=25.9, humidity=40.0, humidity_est=65.0,
+        health_status=health, channel_disagreement=False,
+    )
+
+
+def test_serialize_uses_10minute_pm_and_estimated_ambient_values():
+    data = serialize_reading(_reading(1))
+    assert data["pm2_5"] == 8.6
+    assert data["temperature_c"] == 25.9 and data["temperature_c_raw"] == 30.0
+    assert data["humidity"] == 65.0 and data["humidity_raw"] == 40.0
+
+
+def test_stale_threshold_is_at_least_15_minutes():
+    assert STALE_AFTER >= timedelta(minutes=15)
+    assert serialize_reading(_reading(10))["health_status"] == "ok"
+    assert serialize_reading(_reading(30))["health_status"] == "stale"
+
+
+def test_stale_does_not_hide_unreliable_or_offline():
+    assert serialize_reading(_reading(30, "unreliable"))["health_status"] == "unreliable"
+    assert serialize_reading(_reading(30, "offline"))["health_status"] == "offline"

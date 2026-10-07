@@ -62,6 +62,7 @@ WHY schedule defined here:
 """
 
 from celery import Celery
+from celery.schedules import crontab
 from datetime import timedelta
 
 from app.core.config import settings
@@ -136,6 +137,12 @@ app.conf.beat_schedule = {
     },
 }
 
+# Daily maintenance (retention cleanup) at 03:30 UTC.
+app.conf.beat_schedule["maintenance"] = {
+    "task": "app.workers.celery_app.run_maintenance",
+    "schedule": crontab(hour=3, minute=30),
+}
+
 # ============================================================================
 # Task Definitions
 # ============================================================================
@@ -183,6 +190,7 @@ def poll_purpleair(self):
     import asyncio
     import logging
 
+    from app.core.cache import cache
     from app.core.database import engine
     from app.workers.purpleair_poller import PurpleAirPoller
 
@@ -205,6 +213,8 @@ def poll_purpleair(self):
             return await poller.poll_all_monitored_sensors()
         finally:
             await poller.close()
+            # The Redis client is also bound to this task's event loop.
+            await cache.close()
             await engine.dispose()
 
     try:
@@ -227,6 +237,32 @@ def poll_purpleair(self):
         retry_delay = 60 * (2 ** self.request.retries)
 
         raise self.retry(exc=e, countdown=retry_delay)
+
+
+@app.task(name="app.workers.celery_app.run_maintenance")
+def run_maintenance():
+    """Daily housekeeping: delete readings older than DATA_RETENTION_DAYS."""
+    import asyncio
+    import logging
+
+    from app.core.cache import cache
+    from app.core.database import engine
+    from app.workers.purpleair_poller import PurpleAirPoller
+
+    logger = logging.getLogger(__name__)
+
+    async def _run() -> int:
+        poller = PurpleAirPoller()
+        try:
+            return await poller._cleanup_old_readings()
+        finally:
+            await poller.close()
+            await cache.close()
+            await engine.dispose()
+
+    deleted = asyncio.run(_run())
+    logger.info(f"Maintenance done: {deleted} expired readings deleted")
+    return {"deleted_readings": deleted}
 
 
 # ============================================================================

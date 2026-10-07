@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Column, Float, DateTime, ForeignKey, Index, String, Boolean
+from sqlalchemy import Column, Computed, Float, DateTime, ForeignKey, Index, Integer, String, Boolean, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -40,33 +40,21 @@ class Reading(Base):
     """
     __tablename__ = "readings"
 
-    # Define composite indexes for common query patterns
+    # One row per (sensor, PurpleAir last_seen). The unique index also serves
+    # the main query "readings for sensor X between time A and B".
     __table_args__ = (
-        # Primary index: sensor + time range queries
-        # "Get all readings for sensor X between date A and B"
-        Index('ix_readings_sensor_timestamp', 'sensor_id', 'timestamp'),
-
-        # Secondary index: time-based aggregations across all sensors
-        # "Get average PM2.5 at 8am across all sensors"
-        Index('ix_readings_timestamp_hour', 'timestamp'),
-
-        # AQI-based queries: "Get all readings where AQI > 150"
-        # Useful for filtering unhealthy readings on map
-        Index('ix_readings_aqi_value', 'aqi_value'),
-
-        # Health monitoring indexes
-        # "Find all sensors with channel errors"
-        Index('ix_readings_channel_disagreement', 'channel_disagreement'),
-        Index('ix_readings_channel_a_status', 'channel_a_status'),
-        Index('ix_readings_channel_b_status', 'channel_b_status'),
+        Index('uq_readings_sensor_timestamp', 'sensor_id', 'timestamp', unique=True),
+        # Time-range scans across all sensors (aggregates, exports, retention).
+        Index('ix_readings_timestamp', 'timestamp'),
     )
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
 
-    timestamp = Column(DateTime(timezone=True), nullable=False, index=True)
+    # PurpleAir's last_seen for this report (v2 rows); poll time for older rows.
+    timestamp = Column(DateTime(timezone=True), nullable=False)
 
     # Foreign key to the sensor that produced this reading
-    sensor_id = Column(UUID(as_uuid=True), ForeignKey("sensors.id"), nullable=False, index=True)
+    sensor_id = Column(UUID(as_uuid=True), ForeignKey("sensors.id"), nullable=False)
 
     # === CHANNEL A DATA (Raw values from Channel A) ===
     # Particulate Matter (PM) readings in μg/m³
@@ -138,15 +126,27 @@ class Reading(Base):
     pm10_0_cf_1 = Column("pm10.0_cf_1", Float, nullable=True)
     pm2_5_corrected = Column(Float, nullable=True)
 
-    # 10-minute window average of atm PM2.5, computed by us from recent readings
-    # (the bounding-box API has no pre-averaged field). It is BOTH the AQI input
-    # and the value we display, so the app's PM2.5 matches the website.
+    # PurpleAir's own 10-minute running average of atm PM2.5 ("pm2.5_10minute").
+    # It is BOTH the AQI input and the value we display, so the app matches
+    # map.purpleair.com. Rows before ingest_version 2 hold our own 2-3 snapshot
+    # average instead.
     pm2_5_10min = Column("pm2.5_10minute", Float, nullable=True)
 
     # Weather averages
     temperature_c = Column(Float, nullable=True)
     humidity = Column(Float, nullable=True)
     pressure = Column(Float, nullable=True)
+
+    # Ambient estimates (stored generated columns, see migration readings_v2).
+    # The raw values above are measured INSIDE the sensor housing; these apply
+    # the Lance Wallace corrections PurpleAir's map uses for "Estimated"
+    # temperature (T_F = 1.0227 * raw_F - 9.3755, i.e. in Celsius
+    # 1.0227 * raw_C - 4.80506) and relative humidity (1.4498 * raw + 7.022).
+    temperature_est_c = Column(Float, Computed("1.0227 * temperature_c - 4.80506", persisted=True))
+    humidity_est = Column(
+        Float,
+        Computed("LEAST(100.0, GREATEST(0.0, 1.4498 * humidity + 7.022))", persisted=True),
+    )
 
     # Particle count averages
     pm0_3_um_count = Column("0.3_um_count", Float, nullable=True)
@@ -170,10 +170,19 @@ class Reading(Base):
     # PurpleAir data-quality confidence (0-100) for this reading
     confidence = Column(Float, nullable=True)
 
+    # PurpleAir channel_flags bitmask: 0 ok, 1 A downgraded, 2 B downgraded, 3 both
+    channel_flags = Column(Integer, nullable=True)
+    # Device diagnostics: WiFi signal (dBm) and minutes since reboot
+    rssi = Column(Float, nullable=True)
+    uptime = Column(Integer, nullable=True)
+    # NULL = rows from before 2026-10 (poll-time stamps, own 10-min average);
+    # 2 = PurpleAir last_seen stamps and pm2.5_10minute.
+    ingest_version = Column(Integer, nullable=True)
+
     # === SENSOR ANOMALY / HEALTH FLAG ===
-    # Derived overall status for the frontend: "ok" | "degraded" | "stale" | "offline"
+    # Derived overall status for the frontend: "ok" | "degraded" | "unreliable" | "stale" | "offline"
     # (see app/services/sensor_health.py). health_reason holds a short explanation.
-    health_status = Column(String(20), nullable=True, default="ok", index=True)
+    health_status = Column(String(20), nullable=True, default="ok")
     health_reason = Column(String(200), nullable=True)
 
     # === AQI (Air Quality Index) ===
@@ -181,7 +190,7 @@ class Reading(Base):
     # Stored at insert time for fast map queries
     # WHY STORE: Avoid recalculating for every map render request
     # WHY NOT JUST CACHE: Historical AQI queries need DB-level filtering
-    aqi_value = Column(Float, nullable=True, index=True)
+    aqi_value = Column(Float, nullable=True)
 
     # Human-readable AQI category for display
     # Values: "Good", "Moderate", "Unhealthy for Sensitive Groups",

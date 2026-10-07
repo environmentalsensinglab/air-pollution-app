@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from app.dependencies import get_reading_repository
-from app.repositories.reading import ReadingRepository, DEFAULT_LIMIT, MAX_LIMIT
+from app.repositories.reading import ReadingRepository, DEFAULT_LIMIT, MAX_LIMIT, serialize_reading
 from app.schemas.reading import ReadingRead, ReadingCreate
 from app.api.v1.auth import get_current_researcher
 from app.models.user import User
@@ -23,7 +23,7 @@ class PaginatedReadings(BaseModel):
     
     Includes metadata for frontend pagination controls.
     """
-    items: List[ReadingRead] = Field(..., description="List of readings")
+    items: List[dict] = Field(..., description="Readings in the same shape as the live sensor list (10-minute PM2.5, estimated ambient temperature/humidity)")
     total: int = Field(..., description="Total number of matching readings")
     limit: int = Field(..., description="Max items per page")
     offset: int = Field(..., description="Number of items skipped")
@@ -56,7 +56,7 @@ async def create_reading(
     return reading
 
 
-@router.post("/bulk", response_model=List[ReadingRead], status_code=status.HTTP_201_CREATED)
+@router.post("/bulk", status_code=status.HTTP_201_CREATED)
 async def create_readings_bulk(
     readings_data: List[ReadingCreate],
     repo: Annotated[ReadingRepository, Depends(get_reading_repository)],
@@ -78,8 +78,8 @@ async def create_readings_bulk(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="At least one reading is required"
         )
-    readings = await repo.create_bulk(readings_data)
-    return readings
+    inserted = await repo.create_bulk(readings_data)
+    return {"inserted": inserted, "skipped_duplicates": len(readings_data) - inserted}
 
 
 @router.get("/sensor/{sensor_id}", response_model=PaginatedReadings)
@@ -124,7 +124,7 @@ async def get_readings_for_sensor(
     total = await repo.count_for_sensor(sensor_id, start_time, end_time)
     
     return PaginatedReadings(
-        items=readings,
+        items=[serialize_reading(r, check_age=False) for r in readings],
         total=total,
         limit=limit,
         offset=offset,
@@ -132,7 +132,7 @@ async def get_readings_for_sensor(
     )
 
 
-@router.get("/sensor/{sensor_id}/latest", response_model=Optional[ReadingRead])
+@router.get("/sensor/{sensor_id}/latest")
 async def get_latest_reading_for_sensor(
     sensor_id: UUID,
     repo: Annotated[ReadingRepository, Depends(get_reading_repository)]
@@ -147,10 +147,10 @@ async def get_latest_reading_for_sensor(
     **Includes AQI:** Response includes `aqi_value`, `aqi_category`, `aqi_color`.
     """
     reading = await repo.get_latest_for_sensor(sensor_id)
-    return reading
+    return serialize_reading(reading) if reading else None
 
 
-@router.get("/latest", response_model=List[ReadingRead])
+@router.get("/latest")
 async def get_latest_readings_for_all_sensors(
     repo: Annotated[ReadingRepository, Depends(get_reading_repository)]
 ):
@@ -167,4 +167,4 @@ async def get_latest_readings_for_all_sensors(
     if you have many sensors.
     """
     readings = await repo.get_latest_for_all_sensors()
-    return readings
+    return [serialize_reading(r) for r in readings]
