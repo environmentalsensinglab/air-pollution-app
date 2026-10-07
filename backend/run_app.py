@@ -15,7 +15,6 @@ if __name__ == "__main__":
     print("Starting Air Quality Monitoring API...")
     print("Dashboard will be available at: http://localhost:8000")
     print("API docs at: http://localhost:8000/docs")
-    print("Admin login: admin@airquality.local / admin123")
     print("\nPress CTRL+C to stop\n")
 
     uvicorn.run(

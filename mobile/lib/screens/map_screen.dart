@@ -218,7 +218,9 @@ class _MapScreenState extends State<MapScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                    locationProvider.searchError!,
+                    locationProvider.searchError == SearchError.notFound
+                        ? t.locationNotFound
+                        : t.searchFailed,
                     style: const TextStyle(color: Colors.red, fontSize: 12),
                   ),
                 ),
@@ -320,6 +322,30 @@ class _MapScreenState extends State<MapScreen> {
               const ColoredBox(
                 color: Colors.black12,
                 child: Center(child: CircularProgressIndicator()),
+              ),
+
+            // Refresh failed: say so instead of silently showing old values
+            // as if they were current (or an unexplained empty map).
+            if (sensorProvider.error != null)
+              Align(
+                alignment: Alignment.topCenter,
+                child: Container(
+                  margin: const EdgeInsets.all(8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    sensorProvider.sensors.isEmpty
+                        ? AppLocalizations.of(context).serverUnreachable
+                        : AppLocalizations.of(context).offlineBanner,
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.onErrorContainer,
+                        fontSize: 12),
+                  ),
+                ),
               ),
           ],
         );

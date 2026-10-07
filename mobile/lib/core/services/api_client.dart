@@ -46,7 +46,10 @@ class ApiClient {
     for (var attempt = 1; attempt <= AppConstants.apiRetryAttempts; attempt++) {
       try {
         final response = await _httpClient
-            .get(uri, headers: {'Content-Type': 'application/json'})
+            // "Accept", not "Content-Type": a GET has no body, and a
+            // Content-Type header makes browsers send an extra CORS
+            // preflight request before every cross-origin call.
+            .get(uri, headers: {'Accept': 'application/json'})
             .timeout(
               Duration(milliseconds: AppConstants.httpTimeoutMs),
               onTimeout: () => throw ApiException('Request timeout'),
@@ -73,27 +76,9 @@ class ApiClient {
   }
 
   /// Fetch all sensors with their latest readings
-  Future<List<Sensor>> fetchLatestReadings({
-    double? north,
-    double? south,
-    double? east,
-    double? west,
-  }) async {
+  Future<List<Sensor>> fetchLatestReadings() async {
     try {
-      final Map<String, String> queryParams = {};
-
-      if (north != null && south != null && east != null && west != null) {
-        queryParams['north'] = north.toString();
-        queryParams['south'] = south.toString();
-        queryParams['east'] = east.toString();
-        queryParams['west'] = west.toString();
-      }
-
-      final uri = _buildUri(
-        '/sensors/with-readings',
-        queryParams: queryParams.isNotEmpty ? queryParams : null,
-      );
-      final response = await _getWithRetry(uri);
+      final response = await _getWithRetry(_buildUri('/sensors/with-readings'));
 
       if (response.statusCode == 200) {
         final List<dynamic> data = json.decode(response.body);
@@ -106,6 +91,8 @@ class ApiClient {
           statusCode: response.statusCode,
         );
       }
+    } on ApiException {
+      rethrow; // keep the status code (e.g. 404) for callers
     } catch (e) {
       throw ApiException('Error fetching readings: $e');
     }
@@ -142,41 +129,10 @@ class ApiClient {
           statusCode: response.statusCode,
         );
       }
+    } on ApiException {
+      rethrow; // keep the status code (e.g. 404) for callers
     } catch (e) {
       throw ApiException('Error searching location: $e');
-    }
-  }
-
-  /// Get sensors within geographic bounds
-  Future<Map<String, dynamic>> getSensorsInBounds({
-    required double north,
-    required double south,
-    required double east,
-    required double west,
-  }) async {
-    try {
-      final uri = _buildUri(
-        AppConstants.mapSensorsEndpoint,
-        queryParams: {
-          'north': north.toString(),
-          'south': south.toString(),
-          'east': east.toString(),
-          'west': west.toString(),
-        },
-      );
-      final response = await _getWithRetry(uri);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        return data as Map<String, dynamic>;
-      } else {
-        throw ApiException(
-          'Failed to get sensors: ${response.statusCode}',
-          statusCode: response.statusCode,
-        );
-      }
-    } catch (e) {
-      throw ApiException('Error getting sensors in bounds: $e');
     }
   }
 
@@ -222,6 +178,8 @@ class ApiClient {
           statusCode: response.statusCode,
         );
       }
+    } on ApiException {
+      rethrow; // keep the status code (e.g. 404) for callers
     } catch (e) {
       throw ApiException('Error fetching sensor history: $e');
     }

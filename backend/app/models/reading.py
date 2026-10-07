@@ -30,7 +30,7 @@ class Reading(Base):
     - Channel health indexes for error detection queries
 
     30-DAY RETENTION:
-    - Auto-cleanup removes readings older than 30 days
+    - Auto-cleanup removes readings older than DATA_RETENTION_DAYS (1 year)
     - Enables historical analysis (avg by time of day, trends, etc.)
 
     AQI VALUES:
@@ -129,18 +129,18 @@ class Reading(Base):
     pm2_5 = Column("pm2.5", Float, nullable=True)  # Average PM2.5 (raw atm avg)
     pm10_0 = Column("pm10.0", Float, nullable=True)  # Average PM10.0
 
-    # Average CF=1 PM2.5 (A+B) and the EPA-corrected PM2.5 used for AQI.
-    # pm2_5_cf_1 is the raw cf_1 average; pm2_5_corrected is after the
-    # Barkjohn humidity correction (this is what AQI is computed from for US EPA).
+    # Average CF=1 PM2.5 (A+B) and the Barkjohn EPA-corrected PM2.5.
+    # DIAGNOSTIC ONLY: AQI is computed from raw atm PM2.5 (pm2_5_10min), which
+    # is what map.purpleair.com's "US EPA PM2.5 (AQI)" layer shows — verified
+    # live. See purpleair_poller._compute_aqi.
     pm1_0_cf_1 = Column("pm1.0_cf_1", Float, nullable=True)
     pm2_5_cf_1 = Column("pm2.5_cf_1", Float, nullable=True)
     pm10_0_cf_1 = Column("pm10.0_cf_1", Float, nullable=True)
     pm2_5_corrected = Column(Float, nullable=True)
 
     # 10-minute window average of atm PM2.5, computed by us from recent readings
-    # (the Groups /members API has no pre-averaged field). This is the value
-    # PurpleAir's map feeds into the EPA correction, so it is BOTH the AQI input
-    # and the value we display (so the app's PM2.5 matches the website).
+    # (the bounding-box API has no pre-averaged field). It is BOTH the AQI input
+    # and the value we display, so the app's PM2.5 matches the website.
     pm2_5_10min = Column("pm2.5_10minute", Float, nullable=True)
 
     # Weather averages

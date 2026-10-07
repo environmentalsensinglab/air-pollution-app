@@ -6,7 +6,7 @@ PurpleAir Real-Time Polling Service (Bounding-Box Query)
 Fetches real-time air quality data for every outdoor PurpleAir sensor inside
 a configured lat/lon rectangle and stores it in the database.
 
-ONE LINE: "Every 5 minutes: fetch every sensor in the configured area from PurpleAir, store data, auto-cleanup 30 days"
+ONE LINE: "Every 5 minutes: fetch every sensor in the configured area from PurpleAir, store data, auto-cleanup after DATA_RETENTION_DAYS (1 year)"
 
 🎯 HOW IT WORKS:
 
@@ -26,7 +26,7 @@ PurpleAir returns every outdoor sensor inside the box: [
 2. Lookup/auto-register: sensor_index → sensor_id (UUID), creating a new
    Sensor row automatically if this is the first time we've seen it
 3. Insert: Bulk insert all readings
-4. Cleanup: Delete readings older than 30 days (configurable)
+4. Cleanup: Delete readings older than DATA_RETENTION_DAYS (1 year, configurable)
 5. Log: Results (count inserted, errors if any)
     ↓
 Return summary: {"inserted": 15, "failed": 0, "errors": []}
@@ -404,12 +404,12 @@ class PurpleAirPoller:
         
         WHY THIS METHOD:
         - Database never grows unbounded
-        - Researchers always have 7-day window
+        - Researchers always have a DATA_RETENTION_DAYS window (1 year)
         - Saves storage on paid servers
         - Runs automatically every poll cycle (if enabled)
-        
+
         LOGIC:
-        1. Calculate cutoff date: NOW - 7 days
+        1. Calculate cutoff date: NOW - DATA_RETENTION_DAYS
         2. Delete all readings with timestamp < cutoff
         3. Log how many deleted
         

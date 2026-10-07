@@ -171,33 +171,21 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         """Process request through security filters"""
         start_time = time.time()
 
+        # Only the security checks are guarded here. HTTPException raised inside
+        # middleware is NOT converted by FastAPI's handlers (it would surface as
+        # a 500), so rejections are returned as responses directly. Errors from
+        # the endpoint itself propagate untouched instead of being disguised as
+        # "Security validation error".
         try:
-            # Apply security checks
             await self._validate_request_size(request)
             await self._detect_suspicious_patterns(request)
+        except HTTPException as e:
+            return JSONResponse(status_code=e.status_code, content={"detail": e.detail})
 
-            # Process the request
-            response = await call_next(request)
-
-            # Apply security headers
-            self._add_security_headers(response, request)
-
-            # Log security events
-            await self._log_request(request, response, start_time)
-
-            return response
-
-        except HTTPException:
-            # Re-raise HTTP exceptions
-            raise
-        except Exception as e:
-            # Log security errors
-            logger.error(f"Security middleware error: {e}")
-            await self._log_security_event(request, "middleware_error", {"error": str(e)})
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Security validation error"
-            )
+        response = await call_next(request)
+        self._add_security_headers(response, request)
+        await self._log_request(request, response, start_time)
+        return response
 
     async def _validate_request_size(self, request: Request):
         """Validate request doesn't exceed size limits"""

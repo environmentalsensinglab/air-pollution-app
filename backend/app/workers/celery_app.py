@@ -64,15 +64,16 @@ WHY schedule defined here:
 from celery import Celery
 from datetime import timedelta
 
+from app.core.config import settings
 from app.core.purpleair_config import POLLING_INTERVAL_SECONDS
 
 # === Initialize Celery App ===
-# WHY Redis: Simple, reliable, built for this purpose
-# Config: redis://localhost:6379/0 (default Redis on port 6379)
+# Broker/backend come from REDIS_URL (settings) so the same code works locally
+# and on a real server — previously hardcoded to localhost.
 app = Celery(
     "air_pollution_monitor",
-    broker="redis://localhost:6379/0",
-    backend="redis://localhost:6379/0",
+    broker=settings.redis_url,
+    backend=settings.redis_url,
 )
 
 # === Configure Celery ===
@@ -95,7 +96,7 @@ app.conf.update(
     # which avoids this whole class of bug. Run beat with:
     #   celery -A app.workers.celery_app beat --scheduler redbeat.RedBeatScheduler --loglevel=info
     beat_scheduler="redbeat.RedBeatScheduler",
-    redbeat_redis_url="redis://localhost:6379/0",
+    redbeat_redis_url=settings.redis_url,
     # BUG FIX: with a single 300s-interval task, Celery's beat loop was
     # waking up (and renewing its RedBeat lock) only about once every 300s
     # by default — but redbeat_lock_timeout was set to 60s, so the lock
@@ -182,6 +183,7 @@ def poll_purpleair(self):
     import asyncio
     import logging
 
+    from app.core.database import engine
     from app.workers.purpleair_poller import PurpleAirPoller
 
     logger = logging.getLogger(__name__)
@@ -189,18 +191,21 @@ def poll_purpleair(self):
     logger.info("🔄 Starting PurpleAir polling task...")
 
     async def _run() -> dict:
-        # BUG FIX: poll_all_monitored_sensors() and close() must share ONE
-        # event loop. Calling asyncio.run() separately for each created a
-        # fresh loop for close(), but the httpx.AsyncClient's connection pool
-        # was bound to the FIRST (already-closed) loop by then, so aclose()
-        # raised "RuntimeError: Event loop is closed" — which made this task
-        # report failure and retry even though the poll itself had already
-        # succeeded and inserted the readings.
+        # Everything async must start AND finish inside this one event loop,
+        # because asyncio.run() gives every task a brand-new loop:
+        # - the httpx client is closed here (closing it from a second
+        #   asyncio.run() raised "Event loop is closed");
+        # - the global SQLAlchemy engine's pool is disposed here. Otherwise the
+        #   pooled asyncpg connections stay bound to this task's (soon dead)
+        #   loop, and the NEXT task's first DB calls fail with
+        #   "'NoneType' object has no attribute 'send'" — which is why the
+        #   first 2 sensors of every poll cycle silently failed.
         poller = PurpleAirPoller()
         try:
             return await poller.poll_all_monitored_sensors()
         finally:
             await poller.close()
+            await engine.dispose()
 
     try:
         # === Run Async Polling (single event loop for poll + cleanup) ===

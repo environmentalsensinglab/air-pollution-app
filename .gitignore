@@ -32,6 +32,7 @@ mobile/ios/Flutter/Flutter.podspec
 .env
 .env.local
 .env.*.local
+.env.prod
 backend/.env
 backend/.env.local
 

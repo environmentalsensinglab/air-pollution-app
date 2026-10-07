@@ -1,20 +1,28 @@
 /// Application constants and configuration
 
 class AppConstants {
-  // API Configuration
-  static const String apiBaseUrl = 'http://localhost:8000';
+  // API Configuration — set per build, e.g.:
+  //   flutter run -d chrome                                   (localhost default)
+  //   flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000   (phone on your Wi-Fi)
+  //   flutter build apk --dart-define=API_BASE_URL=https://api.example.com
+  // A phone can't reach "localhost" — that would be the phone itself.
+  // Default is 127.0.0.1, not "localhost": on Windows, "localhost" tries IPv6
+  // first and the dev server only listens on IPv4, which added ~215 ms to
+  // every request (7 ms vs 222 ms measured).
+  static const String apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://127.0.0.1:8000',
+  );
   static const String apiVersion = '/api/v1';
 
   // API Endpoints
-  static const String sensorsEndpoint = '/sensors';
   static const String readingsEndpoint = '/readings';
-  static const String latestReadingsEndpoint = '/readings/latest';
   static const String mapBoundsEndpoint = '/map/bounds';
-  static const String mapSensorsEndpoint = '/map/sensors-in-bounds';
 
-  // Polling Configuration
-  static const Duration pollingInterval = Duration(minutes: 5);
-  static const Duration shortPollingInterval = Duration(seconds: 30);
+  // Polling Configuration — the backend polls PurpleAir every 5 min and serves
+  // a Redis-cached response, so checking every minute is cheap and shows new
+  // data within ~1 min of it landing (instead of up to 5).
+  static const Duration pollingInterval = Duration(minutes: 1);
 
   // Map Configuration
   static const double defaultMapZoom = 13.0;
@@ -25,7 +33,12 @@ class AppConstants {
   // is free but explicitly against OSM's usage policy for production apps).
   // Free tier: 100k tile loads/month, no credit card. Restrict this key to
   // your dev/prod domains in the MapTiler dashboard ("Allowed URLs").
-  static const String mapTilerApiKey = 'gEOINM5slsZEAU1Zgqz0';
+  // Overridable per build with --dart-define=MAPTILER_KEY=... (e.g. a separate
+  // production key restricted to the production domain/app IDs).
+  static const String mapTilerApiKey = String.fromEnvironment(
+    'MAPTILER_KEY',
+    defaultValue: 'gEOINM5slsZEAU1Zgqz0',
+  );
   static const String mapTilerStreetsUrl =
       'https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=$mapTilerApiKey';
   // Not wired in yet — swap mapTilerStreetsUrl for one of these (or add a
@@ -35,18 +48,6 @@ class AppConstants {
   static const String mapTilerOutdoorUrl =
       'https://api.maptiler.com/maps/outdoor-v2/{z}/{x}/{y}.png?key=$mapTilerApiKey';
 
-  // AQI Color Codes (from backend)
-  static const Map<String, String> aqiColorMap = {
-    'Good': '#00E400',
-    'Moderate': '#FFFF00',
-    'Unhealthy for Sensitive Groups': '#FF7E00',
-    'Unhealthy': '#FF0000',
-    'Very Unhealthy': '#8F3F97',
-    'Hazardous': '#7E0023',
-  };
-
-  // UI Configuration
-  static const double mapDefaultZoom = 13.0;
   static const double mapMaxZoom = 19.0;
   static const double mapMinZoom = 3.0;
 
@@ -55,16 +56,4 @@ class AppConstants {
   // Used by ApiClient._getWithRetry — transient network/5xx errors are
   // retried this many times before giving up.
   static const int apiRetryAttempts = 3;
-
-  // Error Messages
-  static const String networkErrorMessage =
-      'Network error. Please check your connection.';
-  static const String apiErrorMessage = 'API error. Please try again later.';
-  static const String locationNotFoundMessage =
-      'Location not found. Try another search.';
-  static const String noSensorsFoundMessage = 'No sensors found in this area.';
-
-  // Map Markers
-  static const double markerWidth = 40.0;
-  static const double markerHeight = 40.0;
 }

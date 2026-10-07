@@ -23,9 +23,11 @@ USAGE:
 from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings
-from pydantic import Field
+from pydantic import Field, model_validator
 
 BASE_DIR = Path(__file__).resolve().parents[2]  # backend/
+
+_DEFAULT_SECRET_KEY = "change-this-secret-key-in-production-use-32-or-more-random-chars"
 
 
 class Settings(BaseSettings):
@@ -86,8 +88,13 @@ class Settings(BaseSettings):
     
     # === Security & Authentication ===
     secret_key: str = Field(
-        default="change-this-secret-key-in-production-use-32-or-more-random-chars",
+        default=_DEFAULT_SECRET_KEY,
         description="Secret key for JWT token signing (MUST be changed in production!)"
+    )
+
+    allowed_hosts: List[str] = Field(
+        default=["*"],
+        description="Host headers accepted in production (e.g. [\"api.example.com\"])"
     )
 
     # JWT token settings
@@ -192,6 +199,24 @@ class Settings(BaseSettings):
         extra = "ignore"  # Ignore extra env vars not defined here
         # Allow both DATABASE_URL and database_url in .env
         case_sensitive = False
+
+    @model_validator(mode="after")
+    def _refuse_insecure_production(self):
+        """Fail fast instead of silently running production with dev defaults."""
+        if self.environment != "production":
+            return self
+        problems = []
+        if self.debug:
+            problems.append("DEBUG must be false")
+        if self.secret_key == _DEFAULT_SECRET_KEY or len(self.secret_key) < 32:
+            problems.append("SECRET_KEY must be set to a random 32+ char value")
+        if "*" in self.cors_origins:
+            problems.append("CORS_ORIGINS must list your real web origins, not \"*\"")
+        if "*" in self.allowed_hosts:
+            problems.append("ALLOWED_HOSTS must list your real API hostnames")
+        if problems:
+            raise ValueError("Refusing to start in production: " + "; ".join(problems))
+        return self
 
     @property
     def SECRET_KEY(self) -> str:

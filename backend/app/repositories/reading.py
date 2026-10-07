@@ -1,9 +1,10 @@
 from uuid import UUID
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Sequence, Optional
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.purpleair_config import POLLING_INTERVAL_SECONDS
 from app.models.reading import Reading
 from app.schemas.reading import ReadingCreate
 
@@ -11,6 +12,12 @@ from app.schemas.reading import ReadingCreate
 # Pagination constants
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 1000
+
+# A "latest" reading older than this is shown as stale (missed ~3 polls).
+STALE_AFTER = timedelta(seconds=3 * POLLING_INTERVAL_SECONDS)
+# A sensor whose newest reading is older than this is treated as gone (offline
+# for a day, or no longer inside the monitored area) and hidden from the list.
+HIDE_AFTER = timedelta(hours=24)
 
 
 def serialize_reading(reading: Reading) -> dict:
@@ -21,9 +28,18 @@ def serialize_reading(reading: Reading) -> dict:
     (sensors/with-readings, map/sensors-in-bounds) returns the same fields:
     averages + per-channel A/B values, the cf_1/EPA-corrected PM2.5, and the
     derived sensor health flag.
+
+    health_status is re-evaluated against the reading's age: health is
+    computed at insert time, so a sensor that stopped reporting would
+    otherwise keep showing its last value as if it were current.
     """
     if reading is None:
         return None
+    health_status, health_reason = reading.health_status, reading.health_reason
+    age = datetime.now(timezone.utc) - reading.timestamp
+    if age > STALE_AFTER:
+        health_status = "stale"
+        health_reason = f"No update for {int(age.total_seconds() // 60)} min"
     return {
         "id": str(reading.id),
         "sensor_id": str(reading.sensor_id),
@@ -63,8 +79,8 @@ def serialize_reading(reading: Reading) -> dict:
         "channel_a_status": reading.channel_a_status,
         "channel_b_status": reading.channel_b_status,
         "confidence": reading.confidence,
-        "health_status": reading.health_status,
-        "health_reason": reading.health_reason,
+        "health_status": health_status,
+        "health_reason": health_reason,
     }
 
 

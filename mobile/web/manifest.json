@@ -1,11 +1,11 @@
 {
-    "name": "mobile",
-    "short_name": "mobile",
+    "name": "Air Quality Monitor",
+    "short_name": "Air Quality",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#12805C",
+    "theme_color": "#12805C",
+    "description": "Real-time air quality map from community PurpleAir sensors.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

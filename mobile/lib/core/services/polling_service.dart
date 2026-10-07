@@ -6,89 +6,28 @@ import 'package:mobile/core/config/constants.dart';
 import 'package:mobile/core/providers/app_state.dart';
 
 class PollingService {
-  Timer? _pollingTimer;
+  PollingService(this.sensorProvider);
+
   final SensorProvider sensorProvider;
-  final LocationSearchProvider? locationSearchProvider;
-  final MapViewProvider? mapViewProvider;
+  Timer? _timer;
 
-  bool _isPolling = false;
+  bool get isPolling => _timer != null;
 
-  bool get isPolling => _isPolling;
-
-  PollingService({
-    required this.sensorProvider,
-    this.locationSearchProvider,
-    this.mapViewProvider,
-  });
-
-  /// Start polling for sensor data
-  void startPolling() {
-    if (_isPolling) {
-      debugPrint('Polling already started');
-      return;
-    }
-
-    _isPolling = true;
-    debugPrint('Starting polling service...');
-
-    // Fetch immediately
-    _fetchSensorData();
-
-    // Then set up recurring timer
-    _pollingTimer = Timer.periodic(
+  /// Fetch immediately, then every [AppConstants.pollingInterval].
+  /// Always fetches ALL sensors (not the current search bbox): searching a
+  /// street with no sensors would otherwise clear the map on every poll.
+  void start() {
+    if (isPolling) return;
+    sensorProvider.fetchLatestReadings();
+    _timer = Timer.periodic(
       AppConstants.pollingInterval,
-      (_) => _fetchSensorData(),
+      (_) => sensorProvider.fetchLatestReadings(),
     );
+    debugPrint('Polling started');
   }
 
-  /// Fetch sensor data. Always fetches ALL sensors (not the current search
-  /// bbox): searching a street whose bbox contains no sensors would otherwise
-  /// replace the list with an empty one on every poll, clearing the map.
-  Future<void> _fetchSensorData() async {
-    try {
-      await sensorProvider.fetchLatestReadings();
-
-      debugPrint(
-        'Polling successful: ${sensorProvider.sensors.length} sensors updated',
-      );
-    } catch (e) {
-      debugPrint('Polling error: $e');
-    }
-  }
-
-  /// Stop polling
-  void stopPolling() {
-    if (!_isPolling) {
-      return;
-    }
-
-    _pollingTimer?.cancel();
-    _pollingTimer = null;
-    _isPolling = false;
-    debugPrint('Polling stopped');
-  }
-
-  /// Restart polling
-  void restartPolling() {
-    stopPolling();
-    startPolling();
-  }
-
-  /// Manual refresh - immediately fetch data
-  Future<void> manualRefresh() async {
-    debugPrint('Manual refresh triggered');
-    await _fetchSensorData();
-  }
-
-  /// Update polling interval (for testing)
-  void updatePollingInterval(Duration newInterval) {
-    stopPolling();
-    // Note: In a real app, would update AppConstants or pass duration
-    startPolling();
-  }
-
-  /// Dispose and cleanup
-  void dispose() {
-    stopPolling();
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
   }
 }

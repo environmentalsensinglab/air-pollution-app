@@ -55,7 +55,7 @@ class ReadingBase(BaseModel):
     pm1_0_cf_1: float | None = Field(None, alias="pm1.0_cf_1", description="Average CF=1 PM1.0 from channels A&B")
     pm2_5_cf_1: float | None = Field(None, alias="pm2.5_cf_1", description="Average CF=1 PM2.5 from channels A&B")
     pm10_0_cf_1: float | None = Field(None, alias="pm10.0_cf_1", description="Average CF=1 PM10.0 from channels A&B")
-    pm2_5_corrected: float | None = Field(None, description="EPA (Barkjohn) humidity-corrected PM2.5 used for AQI")
+    pm2_5_corrected: float | None = Field(None, description="EPA (Barkjohn) humidity-corrected PM2.5 — diagnostic only, not used for AQI")
     pm2_5_10min: float | None = Field(None, alias="pm2.5_10minute", description="10-minute window average of atm PM2.5 (matches PurpleAir map)")
     temperature_c: float | None = Field(None, example=22.5, description="Average temperature from channels A&B")
     humidity: float | None = Field(None, example=45.5, description="Average humidity from channels A&B")

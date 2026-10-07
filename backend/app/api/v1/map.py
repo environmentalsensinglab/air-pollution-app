@@ -7,18 +7,51 @@ Provides endpoints for:
 - Map viewport data for frontend visualization
 """
 
+import asyncio
+import time
 from typing import Optional
 from fastapi import APIRouter, Query, HTTPException
 from pydantic import BaseModel
 import httpx
 import logging
 
+from app.core.cache import get_or_set
 from app.repositories.sensor import SensorRepository
 from app.repositories.reading import ReadingRepository, serialize_reading
 from app.core.database import AsyncSessionLocal
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["map"])
+
+# Nominatim's usage policy (https://operations.osmfoundation.org/policies/nominatim/):
+# identify the app in the User-Agent, max 1 request/second, cache results.
+# Breaking it gets the server's IP blocked.
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_USER_AGENT = "AirQualityMonitor/1.0 (+https://github.com/yuvalantman/air-pollution-app)"
+GEOCODE_CACHE_TTL = 24 * 3600
+_nominatim_lock = asyncio.Lock()
+_nominatim_last_call = 0.0
+
+
+async def _nominatim_search(params: dict) -> list:
+    """Call Nominatim, spacing calls >=1s apart (per API process)."""
+    global _nominatim_last_call
+    async with _nominatim_lock:
+        wait = 1.0 - (time.monotonic() - _nominatim_last_call)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.get(
+                    NOMINATIM_URL,
+                    params=params,
+                    timeout=10.0,
+                    headers={"User-Agent": NOMINATIM_USER_AGENT},
+                )
+                response.raise_for_status()
+                return response.json()
+        finally:
+            _nominatim_last_call = time.monotonic()
 
 # ============================================================================
 # MODELS
@@ -66,7 +99,8 @@ async def search_location_bounds(
     """
     Search for a location by name and get its geographic bounds.
 
-    Uses Nominatim geocoding (free, no API key required).
+    Uses Nominatim geocoding (free, no API key required). Results are cached
+    for a day and calls are rate-limited per Nominatim's usage policy.
 
     **Examples:**
     - `query=New York` → NYC bounding box
@@ -78,55 +112,38 @@ async def search_location_bounds(
     - Latitude/longitude of the location center point
     """
 
+    params = {
+        "q": query,
+        "format": "json",
+        "limit": 1,
+        # Bias results toward Hebrew/English names so Hebrew street and
+        # city searches (e.g. "מודיעין") resolve and display correctly.
+        "accept-language": "he,en",
+        "countrycodes": "il",
+    }
+    # Prefer results near where the user is currently looking. A small
+    # box (~0.3 deg) around the map center sharply improves street-name
+    # disambiguation; otherwise fall back to an Israel-wide viewbox.
+    if near_lat is not None and near_lon is not None:
+        # Rounded so nearby map centers share one cache entry.
+        near_lat, near_lon = round(near_lat, 1), round(near_lon, 1)
+        params["viewbox"] = (
+            f"{near_lon - 0.3},{near_lat + 0.3},"
+            f"{near_lon + 0.3},{near_lat - 0.3}"
+        )
+    else:
+        params["viewbox"] = "34.2,33.4,35.9,29.4"
+
+    cache_key = f"geocode:{query.strip().lower()}:{params['viewbox']}"
+
+    async def lookup() -> dict:
+        results = await _nominatim_search(params)
+        # Cache misses too ({}), so repeated searches for an unknown place
+        # don't keep hitting Nominatim.
+        return results[0] if results else {}
+
     try:
-        # Call Nominatim API (free geocoding)
-        async with httpx.AsyncClient() as client:
-            params = {
-                "q": query,
-                "format": "json",
-                "limit": 1,
-                # Bias results toward Hebrew/English names so Hebrew street and
-                # city searches (e.g. "מודיעין") resolve and display correctly.
-                "accept-language": "he,en",
-                "countrycodes": "il",
-            }
-            # Prefer results near where the user is currently looking. A small
-            # box (~0.3 deg) around the map center sharply improves street-name
-            # disambiguation; otherwise fall back to an Israel-wide viewbox.
-            if near_lat is not None and near_lon is not None:
-                params["viewbox"] = (
-                    f"{near_lon - 0.3},{near_lat + 0.3},"
-                    f"{near_lon + 0.3},{near_lat - 0.3}"
-                )
-            else:
-                params["viewbox"] = "34.2,33.4,35.9,29.4"
-
-            response = await client.get(
-                "https://nominatim.openstreetmap.org/search",
-                params=params,
-                timeout=10.0,
-                headers={"User-Agent": "AirQualityMonitor/1.0"}
-            )
-            response.raise_for_status()
-
-            results = response.json()
-
-            if not results:
-                raise HTTPException(
-                    status_code=404,
-                    detail=f"Location not found: {query}"
-                )
-
-            location = results[0]
-
-            return BoundsResponse(
-                query=query,
-                display_name=location.get("display_name", query),
-                lat=float(location["lat"]),
-                lon=float(location["lon"]),
-                bounds=location.get("boundingbox"),  # [min_lat, max_lat, min_lon, max_lon]
-            )
-
+        location = await get_or_set(cache_key, lookup, ttl=GEOCODE_CACHE_TTL)
     except httpx.TimeoutException:
         logger.error(f"Nominatim API timeout while searching for: {query}")
         raise HTTPException(
@@ -139,6 +156,19 @@ async def search_location_bounds(
             status_code=500,
             detail="Error searching for location"
         )
+
+    # Raised outside the try above — previously the catch-all turned this 404
+    # into a 500 "Error searching for location".
+    if not location:
+        raise HTTPException(status_code=404, detail=f"Location not found: {query}")
+
+    return BoundsResponse(
+        query=query,
+        display_name=location.get("display_name", query),
+        lat=float(location["lat"]),
+        lon=float(location["lon"]),
+        bounds=location.get("boundingbox"),  # [min_lat, max_lat, min_lon, max_lon]
+    )
 
 
 @router.get("/sensors-in-bounds", summary="Get sensors within geographic bounds")

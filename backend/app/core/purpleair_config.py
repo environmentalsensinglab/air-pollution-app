@@ -115,20 +115,20 @@ API_REQUEST_TIMEOUT_SECONDS = 30
 # 4. DATA RETENTION POLICY (HOW MUCH DATA TO KEEP)
 # ============================================================================
 
-# WHY 30 DAYS: 
-#   - Enables historical analysis (avg by time of day, day of week)
-#   - Allows trend visualization over a month
-#   - Sufficient for most research queries
-#   - Balances storage cost vs data availability
+# WHY 1 YEAR:
+#   - Researchers need seasonal/monthly CSV/JSON exports
+#   - ~18 sensors × 288 readings/day ≈ 1.9M rows/year — small for Postgres
+#     (the (sensor_id, timestamp) index keeps range queries fast)
 #
 # HISTORICAL QUERIES ENABLED:
 #   - "What's the average PM2.5 at 8am on weekdays?"
-#   - "Compare today's reading to same time last week"
-#   - "Show me the trend for the past 30 days"
+#   - "Compare this month to the same month last season"
+#   - "Export every reading for March"
 
 # HOW: After polling completes, automatic cleanup deletes readings older than this
-# WHAT: Number of days; readings with timestamp > (now - N days) are kept
-DATA_RETENTION_DAYS = 30
+# WHAT: Number of days; readings with timestamp > (now - N days) are kept.
+#       Overridable via DATA_RETENTION_DAYS in .env.
+DATA_RETENTION_DAYS = int(os.getenv("DATA_RETENTION_DAYS", "365"))
 
 # WHY: Automatic cleanup is efficient but you might want different windows
 #      for different sensor types (e.g., keep research data longer)

@@ -5,9 +5,6 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
-from starlette.responses import Response
 
 from app.core.config import settings
 from app.core.database import engine, Base
@@ -36,31 +33,6 @@ app = FastAPI(
     redoc_url="/redoc" if settings.debug else None,
 )
 
-# =============================================================================
-# CORS PREFLIGHT HANDLER MIDDLEWARE - Handle OPTIONS requests early
-# =============================================================================
-class CorsPreflight(BaseHTTPMiddleware):
-    """
-    Custom middleware to handle CORS preflight OPTIONS requests before
-    they reach route handlers with validation.
-    This prevents 400 errors on OPTIONS requests with query parameters.
-    """
-    async def dispatch(self, request: Request, call_next):
-        if request.method == "OPTIONS":
-            # Return 200 OK with CORS headers for any OPTIONS request
-            return Response(
-                status_code=200,
-                headers={
-                    "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-                    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Requested-With",
-                    "Access-Control-Max-Age": "3600",
-                }
-            )
-        return await call_next(request)
-
-app.add_middleware(CorsPreflight)
-
 # Compress JSON responses over ~1KB (sensors-with-readings and history
 # endpoints return arrays that compress well) — cheap latency/bandwidth win,
 # especially over mobile connections.
@@ -72,9 +44,11 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # 1. Trusted Host Middleware - Prevent Host header attacks
 if settings.environment == "production":
+    # localhost/127.0.0.1 are always allowed so the container's own health
+    # check (which calls 127.0.0.1) isn't rejected.
     app.add_middleware(
         TrustedHostMiddleware,
-        allowed_hosts=["your-domain.com", "api.your-domain.com"]  # TODO: Configure actual domains
+        allowed_hosts=[*settings.allowed_hosts, "127.0.0.1", "localhost"],
     )
 
 # 2. Security Middleware - Custom security features

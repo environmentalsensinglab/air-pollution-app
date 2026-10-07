@@ -92,6 +92,10 @@ class AppLocalizations {
       'aqiHazardousLabel': '⚫ Hazardous',
       'aqiHazardousDesc':
           'Health alert: The entire population is more likely to be affected',
+      'offlineBanner': "Can't reach the server — showing the last data received",
+      'locationNotFound': 'Location not found. Try another search.',
+      'serverUnreachable': "Can't reach the server. Retrying automatically…",
+      'searchFailed': 'Search failed. Check your connection and try again.',
     },
     'he': {
       'appTitle': 'איכות אוויר',
@@ -161,6 +165,10 @@ class AppLocalizations {
       'aqiVeryUnhealthyDesc': 'אזהרת בריאות למצב חירום',
       'aqiHazardousLabel': '⚫ מסוכן',
       'aqiHazardousDesc': 'התרעת בריאות: כלל האוכלוסייה עלול להיפגע',
+      'offlineBanner': 'אין חיבור לשרת — מוצגים הנתונים האחרונים שהתקבלו',
+      'locationNotFound': 'המיקום לא נמצא. נסו חיפוש אחר.',
+      'serverUnreachable': 'אין חיבור לשרת. מנסה שוב אוטומטית…',
+      'searchFailed': 'החיפוש נכשל. בדקו את החיבור ונסו שוב.',
     },
   };
 
@@ -232,6 +240,19 @@ class AppLocalizations {
   String get aqiVeryUnhealthyDesc => _t('aqiVeryUnhealthyDesc');
   String get aqiHazardousLabel => _t('aqiHazardousLabel');
   String get aqiHazardousDesc => _t('aqiHazardousDesc');
+  String get offlineBanner => _t('offlineBanner');
+  String get locationNotFound => _t('locationNotFound');
+  String get serverUnreachable => _t('serverUnreachable');
+  String get searchFailed => _t('searchFailed');
+
+  /// "Updated 3 min ago" for a reading/refresh time.
+  String updatedAgo(DateTime time) {
+    final mins = DateTime.now().difference(time).inMinutes;
+    if (locale.languageCode == 'he') {
+      return mins < 1 ? 'עודכן כרגע' : 'עודכן לפני $mins דק׳';
+    }
+    return mins < 1 ? 'Updated just now' : 'Updated $mins min ago';
+  }
 }
 
 class _AppLocalizationsDelegate

@@ -1,0 +1,27 @@
+# Serves the Flutter web app and proxies the API on one domain.
+# SITE_ADDRESS = your domain (e.g. air.example.com) -> Caddy gets and renews
+# HTTPS certificates automatically. Use ":80" for a plain-HTTP local test.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	@api path /api/* /health
+	handle @api {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv/web
+		# Flutter's JS/HTML files aren't content-hashed: make browsers
+		# revalidate (cheap 304s) so a new deploy is picked up immediately.
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

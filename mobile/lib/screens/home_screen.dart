@@ -18,35 +18,35 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _selectedIndex = 0;
-  late PollingService _pollingService;
+  late final PollingService _pollingService;
 
   @override
   void initState() {
     super.initState();
+    _pollingService = PollingService(context.read<SensorProvider>());
+    WidgetsBinding.instance.addObserver(this);
+    // start() fetches immediately, then keeps polling.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pollingService.start());
+  }
 
-    // Initialize polling service
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final sensorProvider = context.read<SensorProvider>();
-      final locationProvider = context.read<LocationSearchProvider>();
-      final mapProvider = context.read<MapViewProvider>();
-
-      _pollingService = PollingService(
-        sensorProvider: sensorProvider,
-        locationSearchProvider: locationProvider,
-        mapViewProvider: mapProvider,
-      );
-
-      // Fetch initial data and start polling
-      sensorProvider.fetchLatestReadings();
-      _pollingService.startPolling();
-    });
+  /// Don't poll while the app is in the background (saves battery/data on
+  /// phones); refresh immediately when the user comes back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _pollingService.start();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _pollingService.stop();
+    }
   }
 
   @override
   void dispose() {
-    _pollingService.stopPolling();
+    WidgetsBinding.instance.removeObserver(this);
+    _pollingService.stop();
     super.dispose();
   }
 

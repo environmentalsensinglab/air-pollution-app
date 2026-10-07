@@ -62,6 +62,8 @@ void showSensorDetailSheet(BuildContext context, Sensor sensor) {
                       Text(reading.aqiCategory,
                           style: TextStyle(
                               color: color, fontWeight: FontWeight.w600)),
+                      Text(t.updatedAgo(reading.timestamp),
+                          style: Theme.of(context).textTheme.bodySmall),
                     ],
                   ),
                 ),

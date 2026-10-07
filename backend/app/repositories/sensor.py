@@ -1,9 +1,10 @@
+from datetime import datetime, timezone
 from uuid import UUID
 from typing import Optional, List, Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.sensor import Sensor
-from app.repositories.reading import ReadingRepository, serialize_reading
+from app.repositories.reading import HIDE_AFTER, ReadingRepository, serialize_reading
 
 class SensorRepository:
     """
@@ -79,9 +80,15 @@ class SensorRepository:
         latest_readings = await reading_repo.get_latest_for_all_sensors()
         readings_by_sensor = {r.sensor_id: r for r in latest_readings}
 
+        cutoff = datetime.now(timezone.utc) - HIDE_AFTER
         response = []
         for sensor in sensors:
-            sensor_dict = {
+            reading = readings_by_sensor.get(sensor.id)
+            # Skip sensors with no recent data at all — offline for a day or
+            # no longer inside the monitored bounding box.
+            if reading is None or reading.timestamp < cutoff:
+                continue
+            response.append({
                 "id": str(sensor.id),
                 "provider": sensor.provider,
                 "provider_sensor_id": sensor.provider_sensor_id,
@@ -89,12 +96,8 @@ class SensorRepository:
                 "lat": sensor.lat,
                 "lon": sensor.lon,
                 "is_active": sensor.is_active,
-                "latest_reading": None,
-            }
-            reading = readings_by_sensor.get(sensor.id)
-            if reading:
-                sensor_dict["latest_reading"] = serialize_reading(reading)
-            response.append(sensor_dict)
+                "latest_reading": serialize_reading(reading),
+            })
 
         return response
 

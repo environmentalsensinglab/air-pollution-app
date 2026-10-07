@@ -1,6 +1,7 @@
 /// State Management using Provider
 
 import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/location_bounds.dart';
@@ -11,12 +12,21 @@ import 'package:mobile/core/services/api_client.dart';
 // ============================================================================
 
 class LocaleProvider extends ChangeNotifier {
-  Locale _locale = const Locale('en');
+  /// Starts from the user's saved choice; otherwise Hebrew if the device or
+  /// browser language is Hebrew, else English.
+  LocaleProvider(this._prefs, {required Locale deviceLocale})
+      : _locale = Locale(_prefs.getString(_key) ??
+            (const {'he', 'iw'}.contains(deviceLocale.languageCode) ? 'he' : 'en'));
+
+  static const _key = 'locale';
+  final SharedPreferences _prefs;
+  Locale _locale;
   Locale get locale => _locale;
 
   void setLocale(Locale locale) {
     if (locale == _locale) return;
     _locale = locale;
+    _prefs.setString(_key, locale.languageCode);
     notifyListeners();
   }
 
@@ -37,67 +47,40 @@ class SensorProvider extends ChangeNotifier {
   List<Sensor> _sensors = [];
   bool _isLoading = false;
   String? _error;
+  DateTime? _lastUpdated;
+  Future<void>? _inFlight;
 
   List<Sensor> get sensors => _sensors;
+
+  /// True only while loading with nothing to show yet. Background refreshes
+  /// keep the current data on screen instead of blanking it behind a spinner.
   bool get isLoading => _isLoading;
+
+  /// Last refresh error; existing data is kept on screen when this is set.
   String? get error => _error;
 
-  /// Fetch latest readings for all sensors, optionally in a geographic area
-  Future<void> fetchLatestReadings({
-    double? north,
-    double? south,
-    double? east,
-    double? west,
-  }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+  /// When the sensor list was last successfully refreshed.
+  DateTime? get lastUpdated => _lastUpdated;
 
-    try {
-      _sensors = await _apiClient.fetchLatestReadings(
-        north: north,
-        south: south,
-        east: east,
-        west: west,
-      );
-      _isLoading = false;
-    } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-    }
-    notifyListeners();
+  /// Fetch latest readings for all sensors. Concurrent calls (e.g. a poll
+  /// tick during a manual refresh) share the same request.
+  Future<void> fetchLatestReadings() {
+    return _inFlight ??= _fetchLatest().whenComplete(() => _inFlight = null);
   }
 
-  /// Get sensors within bounds
-  Future<void> fetchSensorsInBounds({
-    required double north,
-    required double south,
-    required double east,
-    required double west,
-  }) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
+  Future<void> _fetchLatest() async {
+    if (_sensors.isEmpty) {
+      _isLoading = true;
+      notifyListeners();
+    }
     try {
-      final result = await _apiClient.getSensorsInBounds(
-        north: north,
-        south: south,
-        east: east,
-        west: west,
-      );
-
-      // Parse sensors from the response
-      final List<dynamic> sensorsData = result['sensors'] ?? [];
-      _sensors = sensorsData
-          .map((item) => Sensor.fromJson(item as Map<String, dynamic>))
-          .toList();
-
-      _isLoading = false;
+      _sensors = await _apiClient.fetchLatestReadings();
+      _lastUpdated = DateTime.now();
+      _error = null;
     } catch (e) {
       _error = e.toString();
-      _isLoading = false;
     }
+    _isLoading = false;
     notifyListeners();
   }
 
@@ -120,19 +103,23 @@ class SearchedPin {
   const SearchedPin(this.lat, this.lon, this.label);
 }
 
+enum SearchError { notFound, failed }
+
 class LocationSearchProvider extends ChangeNotifier {
   final ApiClient _apiClient = ApiClient();
 
   LocationBounds? _currentLocation;
   String _searchQuery = '';
   bool _isSearching = false;
-  String? _searchError;
+  SearchError? _searchError;
   final List<SearchedPin> _pins = [];
 
   LocationBounds? get currentLocation => _currentLocation;
   String get searchQuery => _searchQuery;
   bool get isSearching => _isSearching;
-  String? get searchError => _searchError;
+
+  /// Why the last search failed; the UI turns this into a localized message.
+  SearchError? get searchError => _searchError;
   List<SearchedPin> get pins => List.unmodifiable(_pins);
 
   /// Drop a pin for a searched location (keeps the most recent 10).
@@ -151,32 +138,31 @@ class LocationSearchProvider extends ChangeNotifier {
   /// used to bias results toward what the user is viewing.
   Future<void> searchLocation(String query,
       {double? nearLat, double? nearLon}) async {
-    if (query.isEmpty) {
-      _searchError = 'Please enter a search query';
-      notifyListeners();
-      return;
-    }
+    if (query.isEmpty) return;
 
     _searchQuery = query;
     _isSearching = true;
     _searchError = null;
+    // Clear the previous result: otherwise a failed search left it in place
+    // and the map jumped back to the old place, labeled as the new search.
+    _currentLocation = null;
     notifyListeners();
 
     try {
-      _currentLocation = await _apiClient.searchLocation(
+      final loc = await _apiClient.searchLocation(
         query,
         nearLat: nearLat,
         nearLon: nearLon,
       );
-      _isSearching = false;
-      final loc = _currentLocation;
-      if (loc != null) {
-        addPin(SearchedPin(loc.latitude, loc.longitude, loc.displayName));
-      }
-    } catch (e) {
-      _searchError = e.toString();
-      _isSearching = false;
+      _currentLocation = loc;
+      addPin(SearchedPin(loc.latitude, loc.longitude, loc.displayName));
+    } on ApiException catch (e) {
+      _searchError =
+          e.statusCode == 404 ? SearchError.notFound : SearchError.failed;
+    } catch (_) {
+      _searchError = SearchError.failed;
     }
+    _isSearching = false;
     notifyListeners();
   }
 

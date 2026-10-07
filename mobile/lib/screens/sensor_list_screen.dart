@@ -62,16 +62,25 @@ class SensorListScreen extends StatelessWidget {
           }
 
           if (sensorProvider.sensors.isEmpty) {
+            final offline = sensorProvider.error != null;
             return Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.sensors, size: 48, color: Colors.grey),
+                  Icon(offline ? Icons.cloud_off : Icons.sensors,
+                      size: 48, color: Colors.grey),
                   const SizedBox(height: 16),
                   Text(
-                    t.noSensors,
+                    offline ? t.serverUnreachable : t.noSensors,
+                    textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
+                  if (offline)
+                    TextButton.icon(
+                      onPressed: sensorProvider.fetchLatestReadings,
+                      icon: const Icon(Icons.refresh),
+                      label: Text(t.refresh),
+                    ),
                 ],
               ),
             );
