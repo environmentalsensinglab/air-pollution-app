@@ -39,6 +39,7 @@ class AppLocalizations {
       'showing': 'Showing',
       'temperature': 'Temperature',
       'humidity': 'Humidity',
+      'tenMinAverage': '10-minute average',
       'pressure': 'Pressure',
       'location': 'Location',
       'noSensors': 'No sensors available',
@@ -114,6 +115,7 @@ class AppLocalizations {
       'showing': 'מציג',
       'temperature': 'טמפרטורה',
       'humidity': 'לחות',
+      'tenMinAverage': 'ממוצע 10 דקות',
       'pressure': 'לחץ',
       'location': 'מיקום',
       'noSensors': 'אין חיישנים זמינים',
@@ -191,6 +193,7 @@ class AppLocalizations {
   String get showing => _t('showing');
   String get temperature => _t('temperature');
   String get humidity => _t('humidity');
+  String get tenMinAverage => _t('tenMinAverage');
   String get pressure => _t('pressure');
   String get location => _t('location');
   String get noSensors => _t('noSensors');
