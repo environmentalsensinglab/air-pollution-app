@@ -4,7 +4,6 @@ import 'package:mobile/core/utils/surface.dart';
 import 'package:mobile/models/reading.dart';
 
 void main() {
-  const box = SurfaceBox(south: 31.86, north: 31.94, west: 34.97, east: 35.06);
 
   test('interpolation returns a sensor value exactly at the sensor', () {
     final samples = [
