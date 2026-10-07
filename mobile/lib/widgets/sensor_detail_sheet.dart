@@ -71,15 +71,17 @@ void showSensorDetailSheet(BuildContext context, Sensor sensor) {
               ],
             ),
             const SizedBox(height: 16),
-            // Headline PM2.5: raw (uncorrected) 10-min average — verified
-            // live against map.purpleair.com's "US EPA PM2.5 (AQI)
-            // 10-minute" layer, which is NOT Barkjohn-corrected despite the
-            // "US EPA" name. The corrected value is shown as a secondary,
-            // diagnostic-only row.
+            // Headline PM2.5 is the latest real-time reading; the 10-minute
+            // average (PurpleAir's default map averaging) sits beneath it.
             SensorDetailRow(
               'PM2.5',
               _abAvg(reading.pm25A, reading.pm25B, reading.pm25, 'µg/m³'),
             ),
+            if (reading.pm25TenMin != null)
+              SensorDetailRow(
+                t.tenMinAverage,
+                'AQI ${reading.aqi10Min ?? '-'} · PM2.5 ${reading.pm25TenMin!.toStringAsFixed(1)} µg/m³',
+              ),
             if (reading.pm25Corrected != null)
               SensorDetailRow(
                 'PM2.5 (EPA-corrected)',

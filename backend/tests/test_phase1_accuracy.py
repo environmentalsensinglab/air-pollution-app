@@ -63,16 +63,17 @@ def poller():
     return PurpleAirPoller()
 
 
-def test_aqi_comes_from_pm25_10minute_not_realtime(poller):
+def test_headline_aqi_is_realtime_and_10minute_is_stored_beside_it(poller):
     reading = poller._parse_purpleair_response(_member(), uuid.uuid4())
     assert reading.pm2_5_10min == 8.6
     assert reading.pm2_5 == 5.1
-    assert reading.aqi_value == 48  # 10-minute 8.6, not real-time 5.1 (28)
+    assert reading.aqi_value == 28  # real-time 5.1; the 10-minute AQI (48) is derived when serving
 
 
-def test_falls_back_to_realtime_when_10minute_missing(poller):
-    reading = poller._parse_purpleair_response(_member(**{"pm2.5_10minute": None}), uuid.uuid4())
-    assert reading.aqi_value == 28
+def test_falls_back_to_10minute_when_realtime_missing(poller):
+    reading = poller._parse_purpleair_response(
+        _member(**{"pm2.5_atm": None, "pm2.5_atm_a": None, "pm2.5_atm_b": None}), uuid.uuid4())
+    assert reading.aqi_value == 48
 
 
 def test_reading_is_stamped_with_last_seen_and_diagnostics(poller):
@@ -126,9 +127,10 @@ def _reading(age_minutes, health="ok"):
     )
 
 
-def test_serialize_uses_10minute_pm_and_estimated_ambient_values():
+def test_serialize_headline_is_realtime_with_10minute_beside_it():
     data = serialize_reading(_reading(1))
-    assert data["pm2_5"] == 8.6
+    assert data["pm2_5"] == 5.1 and data["pm2_5_10min"] == 8.6
+    assert data["aqi_value"] == 48 and data["aqi_10min"] == 48
     assert data["temperature_c"] == 25.9 and data["temperature_c_raw"] == 30.0
     assert data["humidity"] == 65.0 and data["humidity_raw"] == 40.0
 

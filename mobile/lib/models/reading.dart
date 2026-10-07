@@ -10,11 +10,13 @@ class Reading {
   final String sensorId;
   final DateTime timestamp;
 
-  // PM2.5: averaged + per channel. pm25 is the raw (uncorrected) 10-minute
-  // atm average — verified live to match map.purpleair.com's "US EPA PM2.5
-  // (AQI) 10-minute" layer, which is NOT Barkjohn-corrected despite the "US
-  // EPA" name. pm25Corrected is kept as separate diagnostic-only data.
+  // PM2.5: averaged + per channel. pm25 is the latest real-time reading (the
+  // "Now" value in PurpleAir's sensor popup); pm25TenMin / aqi10Min are
+  // PurpleAir's 10-minute average, shown as a secondary value. pm25Corrected
+  // is separate diagnostic-only data.
   final double pm25;
+  final double? pm25TenMin;
+  final int? aqi10Min;
   final double? pm25A;
   final double? pm25B;
   final double? pm25Atm; // raw, uncorrected atm average (for diagnostics)
@@ -54,6 +56,8 @@ class Reading {
     required this.sensorId,
     required this.timestamp,
     required this.pm25,
+    this.pm25TenMin,
+    this.aqi10Min,
     this.pm25A,
     this.pm25B,
     this.pm25Atm,
@@ -96,6 +100,8 @@ class Reading {
       sensorId: json['sensor_id'] as String? ?? 'unknown',
       timestamp: DateTime.parse(json['timestamp'] as String),
       pm25: _num(json, ['pm2_5', 'pm2.5']) ?? 0,
+      pm25TenMin: _num(json, ['pm2_5_10min', 'pm2.5_10minute']),
+      aqi10Min: _num(json, ['aqi_10min'])?.toInt(),
       pm25A: _num(json, ['pm2_5_a', 'pm2.5_atm_a']),
       pm25B: _num(json, ['pm2_5_b', 'pm2.5_atm_b']),
       pm25Atm: _num(json, ['pm2_5_atm']),

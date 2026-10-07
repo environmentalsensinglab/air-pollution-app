@@ -199,10 +199,10 @@ SELECTED_FIELDS = ",".join([
     "pm1.0_cf_1_b", "pm2.5_cf_1_b", "pm10.0_cf_1_b",
     "pm1.0_cf_1", "pm2.5_cf_1", "pm10.0_cf_1",
 
-    # NOTE on AQI input: map.purpleair.com's default view ("US EPA PM2.5 AQI",
-    # 10-minute, conversion None) applies the EPA breakpoints to PurpleAir's own
-    # "pm2.5_10minute" field (verified live, 2026-10-07). We use that same field
-    # and port their formula (services/aqi.py), so the numbers match exactly.
+    # NOTE on AQI input: the headline AQI/PM2.5 is the latest real-time
+    # reading ("Now" in PurpleAir's sensor popup). "pm2.5_10minute" is stored
+    # beside it and shown as the 10-minute average (the default averaging of
+    # PurpleAir's map); both use the EPA breakpoints in services/aqi.py.
     # cf_1 is still fetched: with humidity it feeds the Barkjohn correction,
     # which is stored as diagnostic data only (pm2_5_corrected).
 

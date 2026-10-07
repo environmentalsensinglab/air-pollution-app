@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.purpleair_config import POLLING_INTERVAL_SECONDS
 from app.models.reading import Reading
 from app.schemas.reading import ReadingCreate
+from app.services.aqi import calculate_aqi_epa
 
 
 # Pagination constants
@@ -20,6 +21,11 @@ STALE_AFTER = timedelta(seconds=max(15 * 60, 3 * POLLING_INTERVAL_SECONDS))
 # A sensor whose newest reading is older than this is treated as gone (offline
 # for a day, or no longer inside the monitored area) and hidden from the list.
 HIDE_AFTER = timedelta(hours=24)
+
+
+def _aqi_of(pm2_5):
+    """EPA AQI for a PM2.5 value, or None."""
+    return None if pm2_5 is None else calculate_aqi_epa(pm2_5)[0]
 
 
 def serialize_reading(reading: Reading, *, check_age: bool = True) -> dict:
@@ -48,10 +54,11 @@ def serialize_reading(reading: Reading, *, check_age: bool = True) -> dict:
         "id": str(reading.id),
         "sensor_id": str(reading.sensor_id),
         "timestamp": reading.timestamp.isoformat(),
-        # PM2.5: PurpleAir's 10-minute average (what map.purpleair.com shows and
-        # what AQI is computed from), falling back to the real-time value. The
-        # Barkjohn-corrected value is exposed separately as diagnostic data.
-        "pm2_5": reading.pm2_5_10min if reading.pm2_5_10min is not None else reading.pm2_5,
+        # PM2.5 / AQI headline = the latest real-time reading ("Now" in
+        # PurpleAir's sensor popup). The 10-minute average is served alongside
+        # (PurpleAir's default map averaging), with its own AQI.
+        "pm2_5": reading.pm2_5 if reading.pm2_5 is not None else reading.pm2_5_10min,
+        "aqi_10min": _aqi_of(reading.pm2_5_10min),
         "pm2_5_a": reading.pm2_5_atm_a,
         "pm2_5_b": reading.pm2_5_atm_b,
         "pm2_5_atm": reading.pm2_5,

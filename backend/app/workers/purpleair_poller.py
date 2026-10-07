@@ -568,13 +568,13 @@ class PurpleAirPoller:
         humidity_avg = self._combined_or_avg(api_data.get("humidity"), humidity_a, humidity_b, channel_a_status, channel_b_status)
         pressure_avg = self._combined_or_avg(api_data.get("pressure"), pressure_a, pressure_b, channel_a_status, channel_b_status)
 
-        # === STEP 7: AQI from PurpleAir's own 10-minute average ===
-        # PurpleAir's default map view applies the EPA breakpoints to its own
-        # "pm2.5_10minute" field, so we do exactly the same (falling back to the
-        # real-time value only if PurpleAir omitted the field).
+        # === STEP 7: AQI from the latest (real-time) PM2.5 ===
+        # Same as the "Now" value in PurpleAir's sensor popup. The 10-minute
+        # average (PurpleAir's "pm2.5_10minute") is stored next to it and its
+        # AQI is derived when serving (see serialize_reading).
         pm2_5_10min = api_data.get("pm2.5_10minute")
         aqi_value, aqi_category, aqi_color, pm2_5_corrected = self._compute_aqi(
-            pm2_5_10min if pm2_5_10min is not None else pm2_5_avg,
+            pm2_5_avg if pm2_5_avg is not None else pm2_5_10min,
             pm2_5_cf_1_avg,
             humidity_avg,
         )
