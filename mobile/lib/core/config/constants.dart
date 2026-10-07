@@ -29,6 +29,12 @@ class AppConstants {
   static const double defaultMapLatitude = 31.8969; // Modi'in, Israel
   static const double defaultMapLongitude = 35.0088;
 
+  // The monitored area (polling box) until the app reads boxes from the server.
+  static const double boxNorth = 31.934687;
+  static const double boxSouth = 31.866191;
+  static const double boxWest = 34.970291;
+  static const double boxEast = 35.056475;
+
   // Map Tiles (MapTiler — replaces the raw OpenStreetMap tile server, which
   // is free but explicitly against OSM's usage policy for production apps).
   // Free tier: 100k tile loads/month, no credit card. Restrict this key to

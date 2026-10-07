@@ -174,3 +174,30 @@ Color textColorOn(Color background) {
       ? dark
       : light;
 }
+
+// --- Legend -----------------------------------------------------------------
+
+/// Everything a legend bar needs: gradient colors at positions 0..1 and the
+/// numbers printed under it (in the parameter's own units).
+class LegendSpec {
+  final List<Color> colors;
+  final List<double> positions;
+  final List<double> labels;
+  const LegendSpec(this.colors, this.positions, this.labels);
+}
+
+LegendSpec legendSpecFor(SensorParameter p) {
+  final stops = legendStopsFor(p);
+  // AQI and PM colors are positioned by AQI, the others by their own value.
+  final bool byAqi = p == SensorParameter.aqi ||
+      p == SensorParameter.pm25 ||
+      p == SensorParameter.pm10;
+  final keys = byAqi ? aqiStops.map((s) => s.v).toList() : stops.map((s) => s.v).toList();
+  final lo = keys.first;
+  final hi = keys.last;
+  return LegendSpec(
+    stops.map((s) => s.c).toList(),
+    keys.map((k) => (k - lo) / (hi - lo)).toList(),
+    stops.map((s) => s.v).toList(),
+  );
+}
