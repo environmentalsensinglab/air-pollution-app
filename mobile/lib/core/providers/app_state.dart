@@ -2,6 +2,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/models/polling_box.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/location_bounds.dart';
@@ -45,12 +46,17 @@ class SensorProvider extends ChangeNotifier {
   final ApiClient _apiClient = ApiClient();
 
   List<Sensor> _sensors = [];
+  List<PollingBox>? _boxes;
   bool _isLoading = false;
   String? _error;
   DateTime? _lastUpdated;
   Future<void>? _inFlight;
 
   List<Sensor> get sensors => _sensors;
+
+  /// The monitored areas. Until the server has answered once, the built-in
+  /// default area is used so the map is never blank.
+  List<PollingBox> get boxes => _boxes ?? PollingBox.fallback;
 
   /// True only while loading with nothing to show yet. Background refreshes
   /// keep the current data on screen instead of blanking it behind a spinner.
@@ -75,6 +81,10 @@ class SensorProvider extends ChangeNotifier {
     }
     try {
       _sensors = await _apiClient.fetchLatestReadings();
+      // Boxes change rarely; a failure here must not hide fresh readings.
+      try {
+        _boxes = await _apiClient.fetchBoxes();
+      } catch (_) {}
       _lastUpdated = DateTime.now();
       _error = null;
     } catch (e) {

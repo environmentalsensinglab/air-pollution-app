@@ -119,21 +119,14 @@ app.conf.update(
 polling_interval = timedelta(seconds=POLLING_INTERVAL_SECONDS)
 
 app.conf.beat_schedule = {
-    # Task name: 'poll_purpleair'
-    "poll_purpleair": {
-        # Task function to call
-        "task": "app.workers.celery_app.poll_purpleair",
-        # Schedule: every POLLING_INTERVAL_SECONDS
-        "schedule": polling_interval,
-        # BUG FIX: previously routed to a queue named "default" via
-        # options={"queue": "default", ...}. `celery worker` with no `-Q`
-        # flag only ever consumes the actual Celery default queue, which is
-        # named "celery" — NOT "default". Every beat-scheduled task was
-        # silently published into a queue nothing was listening to, so it
-        # never ran, while ad-hoc `celery call` (which uses normal routing)
-        # worked fine and masked the problem. There's only one task type
-        # here, so no custom queue/priority is needed — just use the
-        # worker's default queue.
+    # Beat ticks every minute; each tick polls only the boxes that are due
+    # (every box has its own next_poll_at), so adding a box needs no new
+    # schedule. `expires` drops a tick that sat in the queue too long, so a
+    # stalled worker does not wake up to a pile of stale ticks.
+    "poll_due_boxes": {
+        "task": "app.workers.celery_app.poll_due_boxes",
+        "schedule": timedelta(seconds=60),
+        "options": {"expires": 55},
     },
 }
 
@@ -148,95 +141,53 @@ app.conf.beat_schedule["maintenance"] = {
 # ============================================================================
 
 
-@app.task(
-    name="app.workers.celery_app.poll_purpleair",
-    bind=True,
-    max_retries=3,  # Retry up to 3 times on failure
-)
-def poll_purpleair(self):
-    """
-    Scheduled task that polls PurpleAir sensors and stores readings.
-    
-    CALLED BY: Celery Beat scheduler (every 5 minutes)
-    
-    EXECUTION:
-    1. Celery Beat time triggers
-    2. Task queued to Redis
-    3. Celery Worker picks it up
-    4. Calls this function
-    5. Returns results
-    6. Worker logs results
-    
-    RETRY LOGIC:
-    - If task fails, Celery automatically retries (up to 3 times)
-    - WHY: Network blips or temporary API issues are common
-    - Backoff: Exponential (1min, then 2min, then 4min)
-    
-    ASYNC HANDLING:
-    - This is a sync function (Celery task)
-    - But it calls async code inside
-    - Uses asyncio.run() to bridge sync/async gap
-    
-    RETURNS:
-    {
-        "success": 5,
-        "failed": 0,
-        "errors": [],
-        "timestamp": "2026-01-09T14:35:00"
-    }
-    
-    EXECUTION TIME: ~2-5 seconds for typical 5-10 sensors
-    """
+def _run_poll(force: bool) -> dict:
+    """Run one polling pass inside a single event loop (see _run for why)."""
     import asyncio
-    import logging
 
     from app.core.cache import cache
     from app.core.database import engine
     from app.workers.purpleair_poller import PurpleAirPoller
 
-    logger = logging.getLogger(__name__)
-
-    logger.info("🔄 Starting PurpleAir polling task...")
-
     async def _run() -> dict:
         # Everything async must start AND finish inside this one event loop,
-        # because asyncio.run() gives every task a brand-new loop:
-        # - the httpx client is closed here (closing it from a second
-        #   asyncio.run() raised "Event loop is closed");
-        # - the global SQLAlchemy engine's pool is disposed here. Otherwise the
-        #   pooled asyncpg connections stay bound to this task's (soon dead)
-        #   loop, and the NEXT task's first DB calls fail with
-        #   "'NoneType' object has no attribute 'send'" — which is why the
-        #   first 2 sensors of every poll cycle silently failed.
+        # because asyncio.run() gives every task a brand-new loop: the httpx
+        # client, the SQLAlchemy pool and the Redis client are all bound to it
+        # and are closed here so the NEXT task starts clean.
         poller = PurpleAirPoller()
         try:
-            return await poller.poll_all_monitored_sensors()
+            return await poller.poll_due_boxes(force=force)
         finally:
             await poller.close()
-            # The Redis client is also bound to this task's event loop.
             await cache.close()
             await engine.dispose()
 
-    try:
-        # === Run Async Polling (single event loop for poll + cleanup) ===
-        results = asyncio.run(_run())
+    return asyncio.run(_run())
 
-        # === Log Results ===
+
+@app.task(
+    name="app.workers.celery_app.poll_due_boxes",
+    bind=True,
+    max_retries=0,  # the next tick (60 s) is the retry
+)
+def poll_due_boxes(self):
+    """Beat task: poll every active box whose next_poll_at has arrived."""
+    import logging
+
+    logger = logging.getLogger(__name__)
+    results = _run_poll(force=False)
+    if results["boxes"]:
         logger.info(
-            f"✅ Polling complete: "
-            f"{results['inserted']} inserted, {results['failed']} failed"
+            f"Polled {results['boxes']} box(es): {results['inserted']} inserted, "
+            f"{results['duplicates']} already stored, {results['failed']} failed"
         )
+    return results
 
-        return results
 
-    except Exception as e:
-        # Celery automatic retry on exception
-        logger.error(f"❌ Polling failed: {e}")
-
-        # Use exponential backoff: wait 60s, 120s, 240s for retries
-        retry_delay = 60 * (2 ** self.request.retries)
-
-        raise self.retry(exc=e, countdown=retry_delay)
+@app.task(name="app.workers.celery_app.poll_purpleair", bind=True, max_retries=0)
+def poll_purpleair(self):
+    """Manual task (`celery call ...poll_purpleair`): poll every active box now."""
+    return _run_poll(force=True)
 
 
 @app.task(name="app.workers.celery_app.run_maintenance")

@@ -83,7 +83,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import httpx
+from dataclasses import dataclass
+from uuid import UUID
+
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.core.cache import cache, CacheKeys
@@ -106,6 +110,7 @@ from app.core.purpleair_config import (
     SELECTED_FIELDS,
     get_aqi_algorithm,
 )
+from app.models.polling import AppSetting, PollingBox, PollRun, SystemHeartbeat
 from app.models.reading import Reading
 from app.models.sensor import Sensor
 from app.repositories.reading import ReadingRepository
@@ -113,6 +118,17 @@ from app.repositories.sensor import SensorRepository
 from app.schemas.reading import ReadingCreate
 from app.services.aqi import AQIAlgorithm, apply_epa_correction, calculate_aqi, get_aqi_color
 from app.services.sensor_health import assess_sensor_health
+
+@dataclass(frozen=True)
+class BoxToPoll:
+    """A polling box as the poller needs it (plain values, safe across sessions)."""
+    id: UUID
+    name: str
+    north: float
+    south: float
+    east: float
+    west: float
+
 
 # A/B channels count as disagreeing above this relative difference. 40%, not
 # 30%: at the low concentrations typical here (A=5.4, B=3.0) small absolute
@@ -155,164 +171,184 @@ class PurpleAirPoller:
             timeout=API_REQUEST_TIMEOUT_SECONDS,
         )
 
-    async def poll_all_monitored_sensors(self) -> dict:
+    # ------------------------------------------------------------------
+    # Box-based polling
+    # ------------------------------------------------------------------
+
+    async def poll_due_boxes(self, force: bool = False) -> dict:
         """
-        Main polling orchestrator for the bounding-box sensor query.
+        Poll every active box that is due (or every active box when [force]).
 
-        CALLED BY: Celery Beat scheduler (every 5 minutes, configurable)
-
-        RETURNS:
-        {
-            "inserted": 15,        # Readings successfully created
-            "failed": 0,           # Sensors with parse errors
-            "errors": [],          # List of error details
-            "timestamp": "2026-..."  # ISO timestamp of poll
-        }
-
-        FLOW:
-        1. Validate: Check the bounding box is configured
-        2. Fetch: Call PurpleAir for every sensor inside the box
-        3. Parse: Transform each sensor into Reading objects
-        4. Lookup/auto-register: Convert sensor_index → sensor_id (UUID)
-        5. Insert: Bulk insert all readings
-        6. Cleanup: Delete old data (if enabled)
-        7. Return: Summary
-
-        EXCEPTION HANDLING:
-        - If the bbox fetch fails: returns error summary, will retry in 5 min
-        - If parsing fails for one sensor: skip it, continue with others
-        - If cleanup fails: logs warning but doesn't fail entire operation
+        Boxes are claimed atomically (FOR UPDATE SKIP LOCKED, next_poll_at moved
+        forward in the same transaction), so two workers never poll the same box
+        and a crashed poll is retried on the box's next slot.
         """
         results = {
+            "boxes": 0,
             "inserted": 0,
             "duplicates": 0,
             "failed": 0,
             "errors": [],
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
-
-        # === Validation ===
-        if PURPLEAIR_BBOX_NWLAT <= PURPLEAIR_BBOX_SELAT or PURPLEAIR_BBOX_NWLNG >= PURPLEAIR_BBOX_SELNG:
-            error_msg = (
-                "PURPLEAIR_BBOX_* is not a valid rectangle! "
-                "Set PURPLEAIR_BBOX_NWLAT/NWLNG/SELAT/SELNG in backend/.env"
-            )
-            logger.error(error_msg)
-            results["errors"].append({"error": error_msg})
-            return results
-
-        try:
-            async with AsyncSessionLocal() as session:
-                # === Step 1: Fetch Every Sensor in the Bounding Box ===
-                members = await self._fetch_sensors_in_bounds()
-
-                if not members:
-                    logger.info("No sensors found inside the configured bounding box")
-                    return results
-
-                logger.info(f"Fetched {len(members)} sensors in bounds")
-
-                # === Step 2: Parse Members & Lookup Sensor IDs ===
-                readings_to_insert = []
-                sensor_repo = SensorRepository(session)
-                reading_repo = ReadingRepository(session)
-
-                for member in members:
-                    try:
-                        # Get sensor_index from API response
-                        sensor_index = member.get("sensor_index")
-                        if not sensor_index:
-                            logger.warning(
-                                f"Member missing sensor_index: {member}"
-                            )
-                            results["failed"] += 1
-                            continue
-
-                        # Look up sensor_id (UUID) from sensor_index
-                        sensor = await sensor_repo.get_by_provider_sensor_id(
-                            int(sensor_index)
-                        )
-
-                        if not sensor:
-                            # Auto-register the sensor from the live bounding-box
-                            # result so the DB stays in sync with whatever
-                            # PurpleAir sensors currently exist in the configured
-                            # area (instead of silently skipping new ones).
-                            lat = member.get("latitude")
-                            lon = member.get("longitude")
-                            if lat is None or lon is None:
-                                logger.warning(
-                                    f"Sensor {sensor_index} has no lat/lon; skipping"
-                                )
-                                results["failed"] += 1
-                                continue
-                            sensor = await sensor_repo.create({
-                                "provider": "PurpleAir",
-                                "provider_sensor_id": int(sensor_index),
-                                "name": member.get("name") or f"Sensor {sensor_index}",
-                                "lat": float(lat),
-                                "lon": float(lon),
-                                "is_active": True,
-                            })
-                            logger.info(
-                                f"Auto-registered new sensor {sensor_index} "
-                                f"({member.get('name')})"
-                            )
-
-                        # Keep name/position current (sensors get renamed or moved).
-                        await self._refresh_sensor_metadata(sensor_repo, sensor, member)
-
-                        # Parse member data into ReadingCreate
-                        reading = self._parse_purpleair_response(
-                            member, sensor.id
-                        )
-                        readings_to_insert.append(reading)
-
-                    except Exception as e:
-                        logger.error(
-                            f"Error parsing member {member.get('sensor_index')}: {e}"
-                        )
-                        results["failed"] += 1
-                        results["errors"].append({
-                            "sensor_index": member.get("sensor_index"),
-                            "error": str(e),
-                        })
-
-                # === Step 3: Bulk Insert ===
-                if readings_to_insert:
-                    try:
-                        inserted = await reading_repo.create_bulk(
-                            readings_to_insert
-                        )
-                        results["inserted"] = inserted
-                        results["duplicates"] = len(readings_to_insert) - inserted
-                        logger.info(
-                            f"Inserted {inserted} new readings "
-                            f"({len(readings_to_insert) - inserted} already stored)"
-                        )
-                        try:
-                            await cache.delete(CacheKeys.SENSORS_LIST)
-                        except Exception as cache_err:
-                            logger.warning(
-                                f"Cache invalidation failed (non-fatal): {cache_err}"
-                            )
-                    except Exception as e:
-                        logger.error(f"Bulk insert failed: {e}")
-                        results["errors"].append({"error": f"Bulk insert: {e}"})
-                        return results
-
-        except Exception as e:
-            logger.exception(f"Polling orchestration failed: {e}")
-            results["errors"].append({"error": str(e)})
-            return results
-
-        logger.info(
-            f"Poll cycle complete: "
-            f"{results['inserted']} inserted, {results['failed']} failed"
-        )
+        await self._heartbeat()
+        for box in await self._claim_due_boxes(force):
+            box_result = await self._poll_box(box)
+            results["boxes"] += 1
+            results["inserted"] += box_result["inserted"]
+            results["duplicates"] += box_result["duplicates"]
+            results["failed"] += box_result["failed"]
+            results["errors"].extend(box_result["errors"])
         return results
 
-    async def _fetch_sensors_in_bounds(self) -> list:
+    async def _polling_interval_seconds(self, session) -> int:
+        row = (await session.execute(
+            select(AppSetting.value).where(AppSetting.key == "polling_interval_seconds")
+        )).scalar_one_or_none()
+        try:
+            return max(60, int(row))
+        except (TypeError, ValueError):
+            return int(POLLING_INTERVAL_SECONDS)
+
+    async def _heartbeat(self) -> None:
+        now = datetime.now(timezone.utc)
+        try:
+            async with AsyncSessionLocal() as session:
+                stmt = pg_insert(SystemHeartbeat).values(name="poll_tick", last_beat=now)
+                await session.execute(stmt.on_conflict_do_update(
+                    index_elements=["name"], set_={"last_beat": now}
+                ))
+                await session.commit()
+        except Exception as e:  # never let bookkeeping stop polling
+            logger.warning(f"Heartbeat failed (non-fatal): {e}")
+
+    async def _claim_due_boxes(self, force: bool) -> list[BoxToPoll]:
+        now = datetime.now(timezone.utc)
+        async with AsyncSessionLocal() as session:
+            interval = await self._polling_interval_seconds(session)
+            stmt = select(PollingBox).where(PollingBox.is_active.is_(True))
+            if not force:
+                stmt = stmt.where(
+                    (PollingBox.next_poll_at.is_(None)) | (PollingBox.next_poll_at <= now)
+                )
+            stmt = stmt.order_by(PollingBox.sort_order, PollingBox.name).with_for_update(skip_locked=True)
+            boxes = (await session.execute(stmt)).scalars().all()
+            claimed = []
+            for b in boxes:
+                b.next_poll_at = now + timedelta(seconds=interval)
+                claimed.append(BoxToPoll(b.id, b.name, b.north, b.south, b.east, b.west))
+            await session.commit()
+        return claimed
+
+    async def _poll_box(self, box: BoxToPoll) -> dict:
+        """Fetch one box from PurpleAir, store readings, record the outcome."""
+        started = datetime.now(timezone.utc)
+        result = {"inserted": 0, "duplicates": 0, "failed": 0, "errors": [], "fetched": 0}
+        status, error = "ok", None
+        try:
+            members = await self._fetch_sensors_in_bounds(box)
+            result["fetched"] = len(members)
+            if not members:
+                status = "empty"
+                logger.info(f"Box {box.name}: no sensors inside the area")
+            else:
+                logger.info(f"Box {box.name}: fetched {len(members)} sensors")
+                await self._store_members(members, result)
+        except Exception as e:
+            logger.exception(f"Box {box.name}: poll failed: {e}")
+            status, error = "error", str(e)[:500]
+            result["errors"].append({"box": box.name, "error": str(e)})
+
+        finished = datetime.now(timezone.utc)
+        await self._record_box_outcome(box, started, finished, status, error, result)
+        return result
+
+    async def _store_members(self, members: list, result: dict) -> None:
+        async with AsyncSessionLocal() as session:
+            sensor_repo = SensorRepository(session)
+            reading_repo = ReadingRepository(session)
+            readings_to_insert = []
+
+            for member in members:
+                try:
+                    sensor_index = member.get("sensor_index")
+                    if not sensor_index:
+                        logger.warning(f"Member missing sensor_index: {member}")
+                        result["failed"] += 1
+                        continue
+
+                    sensor = await sensor_repo.get_by_provider_sensor_id(int(sensor_index))
+                    if not sensor:
+                        # Auto-register sensors first seen inside the box.
+                        lat, lon = member.get("latitude"), member.get("longitude")
+                        if lat is None or lon is None:
+                            logger.warning(f"Sensor {sensor_index} has no lat/lon; skipping")
+                            result["failed"] += 1
+                            continue
+                        sensor = await sensor_repo.create({
+                            "provider": "PurpleAir",
+                            "provider_sensor_id": int(sensor_index),
+                            "name": member.get("name") or f"Sensor {sensor_index}",
+                            "lat": float(lat),
+                            "lon": float(lon),
+                            "is_active": True,
+                        })
+                        logger.info(f"Auto-registered new sensor {sensor_index} ({member.get('name')})")
+
+                    # Keep name/position/last seen current.
+                    await self._refresh_sensor_metadata(sensor_repo, sensor, member)
+                    readings_to_insert.append(self._parse_purpleair_response(member, sensor.id))
+                except Exception as e:
+                    logger.error(f"Error parsing member {member.get('sensor_index')}: {e}")
+                    result["failed"] += 1
+                    result["errors"].append({
+                        "sensor_index": member.get("sensor_index"),
+                        "error": str(e),
+                    })
+
+            if readings_to_insert:
+                inserted = await reading_repo.create_bulk(readings_to_insert)
+                result["inserted"] = inserted
+                result["duplicates"] = len(readings_to_insert) - inserted
+                logger.info(
+                    f"Inserted {inserted} new readings "
+                    f"({len(readings_to_insert) - inserted} already stored)"
+                )
+                try:
+                    await cache.delete(CacheKeys.SENSORS_LIST)
+                except Exception as cache_err:
+                    logger.warning(f"Cache invalidation failed (non-fatal): {cache_err}")
+
+    async def _record_box_outcome(self, box, started, finished, status, error, result) -> None:
+        try:
+            async with AsyncSessionLocal() as session:
+                row = await session.get(PollingBox, box.id)
+                if row is not None:
+                    row.last_poll_at = finished
+                    row.last_status = status
+                    row.last_error = error
+                    row.last_sensor_count = result["fetched"]
+                    if status == "error":
+                        row.consecutive_failures = (row.consecutive_failures or 0) + 1
+                    else:
+                        row.consecutive_failures = 0
+                        row.last_success_at = finished
+                session.add(PollRun(
+                    box_id=box.id,
+                    started_at=started,
+                    duration_ms=int((finished - started).total_seconds() * 1000),
+                    status=status,
+                    sensors_fetched=result["fetched"],
+                    readings_inserted=result["inserted"],
+                    duplicates=result["duplicates"],
+                    failed=result["failed"],
+                    error=error,
+                ))
+                await session.commit()
+        except Exception as e:
+            logger.warning(f"Could not record poll outcome for {box.name}: {e}")
+
+    async def _fetch_sensors_in_bounds(self, box: "BoxToPoll") -> list:
         """
         Fetch every outdoor sensor inside the configured bounding box.
 
@@ -350,10 +386,10 @@ class PurpleAirPoller:
         params = {
             "fields": SELECTED_FIELDS,
             "location_type": 0,  # outdoor sensors only
-            "nwlat": PURPLEAIR_BBOX_NWLAT,
-            "nwlng": PURPLEAIR_BBOX_NWLNG,
-            "selat": PURPLEAIR_BBOX_SELAT,
-            "selng": PURPLEAIR_BBOX_SELNG,
+            "nwlat": box.north,
+            "nwlng": box.west,
+            "selat": box.south,
+            "selng": box.east,
         }
 
         try:
@@ -420,6 +456,12 @@ class PurpleAirPoller:
             total += result.rowcount
             if result.rowcount < 5000:
                 break
+        # Poll history is only for diagnostics: keep 30 days.
+        async with AsyncSessionLocal() as session:
+            await session.execute(delete(PollRun).where(
+                PollRun.started_at < datetime.now(timezone.utc) - timedelta(days=30)
+            ))
+            await session.commit()
         logger.info(
             f"Cleanup: deleted {total} readings older than "
             f"{DATA_RETENTION_DAYS} days (before {cutoff_date.isoformat()})"
@@ -814,6 +856,11 @@ class PurpleAirPoller:
             abs(float(lat) - sensor.lat) > 1e-6 or abs(float(lon) - sensor.lon) > 1e-6
         ):
             changes["lat"], changes["lon"] = float(lat), float(lon)
+        last_seen = member.get("last_seen")
+        if last_seen:
+            seen_at = datetime.fromtimestamp(last_seen, tz=timezone.utc)
+            if sensor.last_seen_at is None or seen_at > sensor.last_seen_at:
+                changes["last_seen_at"] = seen_at
         if changes:
             await sensor_repo.update(sensor.id, changes)
 

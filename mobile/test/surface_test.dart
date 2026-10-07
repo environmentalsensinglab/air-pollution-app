@@ -59,7 +59,7 @@ void main() {
     expect(maxStep, lessThan(1.5)); // no jumps where the nearest set changes
   });
 
-  test('rasterized surface is opaque everywhere and sized to the box', () {
+  test('rasterized surface is sized to the box, opaque inside, fading at the edges', () {
     // Modiin's box is slightly wider than tall in Web Mercator.
     const modiin = SurfaceBox(
         south: 31.866191, north: 31.934687, west: 34.970291, east: 35.056475);
@@ -77,8 +77,15 @@ void main() {
       height: size.height,
     );
     expect(px.length, size.width * size.height * 4);
-    for (int i = 3; i < px.length; i += 4) {
-      expect(px[i], 255);
+    int alphaAt(int col, int row) => px[(row * size.width + col) * 4 + 3];
+    // Center: fully opaque. Outermost pixel: nearly transparent. In between: a ramp.
+    expect(alphaAt(size.width ~/ 2, size.height ~/ 2), 255);
+    expect(alphaAt(0, size.height ~/ 2), lessThan(10));
+    expect(alphaAt(size.width - 1, size.height ~/ 2), lessThan(10));
+    expect(alphaAt(0, 0), lessThan(10));
+    final ramp = [for (int c = 0; c < 12; c++) alphaAt(c, size.height ~/ 2)];
+    for (int i = 1; i < ramp.length; i++) {
+      expect(ramp[i], greaterThanOrEqualTo(ramp[i - 1]));
     }
   });
 

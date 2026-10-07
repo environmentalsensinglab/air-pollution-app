@@ -13,6 +13,7 @@ import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/utils/color_scales.dart';
 import 'package:mobile/core/utils/surface.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/models/polling_box.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/widgets/sensor_detail_sheet.dart';
@@ -259,7 +260,11 @@ class _MapScreenState extends State<MapScreen> {
             ),
             // IDW interpolation surface for the selected parameter
             if (_showHeatmap)
-              _SurfaceLayer(sensors: sensors, parameter: param),
+              _SurfaceLayer(
+                sensors: sensors,
+                boxes: sensorProvider.boxes,
+                parameter: param,
+              ),
 
             // Pins for places the user searched
             Consumer<LocationSearchProvider>(
@@ -456,16 +461,9 @@ class _SensorMarker extends StatelessWidget {
 // there are no per-cell seams or grid lines.
 // ---------------------------------------------------------------------------
 
-const SurfaceBox _pollingBox = SurfaceBox(
-  south: AppConstants.boxSouth,
-  north: AppConstants.boxNorth,
-  west: AppConstants.boxWest,
-  east: AppConstants.boxEast,
-);
-
 /// How opaque the surface is (0 to 1). Low enough that streets and labels
 /// still show through.
-const double _surfaceOpacity = 0.6;
+const double _surfaceOpacity = 0.5;
 
 List<SurfaceSample> _surfaceSamples(List<Sensor> sensors, SensorParameter p) {
   final out = <SurfaceSample>[];
@@ -481,8 +479,13 @@ List<SurfaceSample> _surfaceSamples(List<Sensor> sensors, SensorParameter p) {
 
 class _SurfaceLayer extends StatefulWidget {
   final List<Sensor> sensors;
+  final List<PollingBox> boxes;
   final SensorParameter parameter;
-  const _SurfaceLayer({required this.sensors, required this.parameter});
+  const _SurfaceLayer({
+    required this.sensors,
+    required this.boxes,
+    required this.parameter,
+  });
 
   @override
   State<_SurfaceLayer> createState() => _SurfaceLayerState();
@@ -490,67 +493,88 @@ class _SurfaceLayer extends StatefulWidget {
 
 class _SurfaceLayerState extends State<_SurfaceLayer> {
   String? _fingerprint;
-  ui.Image? _image;
+  // One image per box. Every box is interpolated from ALL working sensors, so
+  // overlapping boxes show identical colors where they meet.
+  Map<String, ui.Image> _images = {};
   int _generation = 0;
 
   @override
   void initState() {
     super.initState();
-    _rebuildImage();
+    _rebuildImages();
   }
 
   @override
   void didUpdateWidget(covariant _SurfaceLayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _rebuildImage();
+    _rebuildImages();
   }
 
   @override
   void dispose() {
     _generation++;
-    _image?.dispose();
+    for (final img in _images.values) {
+      img.dispose();
+    }
     super.dispose();
   }
 
-  void _rebuildImage() {
+  void _rebuildImages() {
     final samples = _surfaceSamples(widget.sensors, widget.parameter);
     final fp = StringBuffer(widget.parameter.name);
+    for (final b in widget.boxes) {
+      fp.write('|${b.id}:${b.north},${b.south},${b.east},${b.west}');
+    }
     for (final s in samples) {
       fp.write('|${s.lat},${s.lon}:${s.value.toStringAsFixed(2)}');
     }
     if (fp.toString() == _fingerprint) return;
     _fingerprint = fp.toString();
     final generation = ++_generation;
-    if (samples.isEmpty) {
-      _image?.dispose();
-      _image = null;
+
+    if (samples.isEmpty || widget.boxes.isEmpty) {
+      for (final img in _images.values) {
+        img.dispose();
+      }
+      _images = {};
       return;
     }
-    final size = surfaceImageSize(_pollingBox);
-    final pixels = rasterizeSurface(
-      box: _pollingBox,
-      samples: samples,
-      parameter: widget.parameter,
-      width: size.width,
-      height: size.height,
-    );
-    ui.decodeImageFromPixels(
-      pixels,
-      size.width,
-      size.height,
-      ui.PixelFormat.rgba8888,
-      (image) {
-        // A newer rebuild (or dispose) happened while this one was decoding.
-        if (!mounted || generation != _generation) {
-          image.dispose();
-          return;
-        }
-        setState(() {
-          _image?.dispose();
-          _image = image;
-        });
-      },
-    );
+
+    final pending = <String, ui.Image>{};
+    var remaining = widget.boxes.length;
+    for (final b in widget.boxes) {
+      final box = b.toSurfaceBox();
+      final size = surfaceImageSize(box);
+      final pixels = rasterizeSurface(
+        box: box,
+        samples: samples,
+        parameter: widget.parameter,
+        width: size.width,
+        height: size.height,
+      );
+      ui.decodeImageFromPixels(
+        pixels,
+        size.width,
+        size.height,
+        ui.PixelFormat.rgba8888,
+        (image) {
+          // A newer rebuild (or dispose) happened while this one was decoding.
+          if (!mounted || generation != _generation) {
+            image.dispose();
+            return;
+          }
+          pending[b.id] = image;
+          if (--remaining == 0) {
+            setState(() {
+              for (final old in _images.values) {
+                old.dispose();
+              }
+              _images = pending;
+            });
+          }
+        },
+      );
+    }
   }
 
   @override
@@ -563,7 +587,11 @@ class _SurfaceLayerState extends State<_SurfaceLayer> {
         child: RepaintBoundary(
           child: CustomPaint(
             size: Size.infinite,
-            painter: _SurfacePainter(image: _image, camera: camera),
+            painter: _SurfacePainter(
+              boxes: widget.boxes,
+              images: _images,
+              camera: camera,
+            ),
           ),
         ),
       ),
@@ -572,41 +600,45 @@ class _SurfaceLayerState extends State<_SurfaceLayer> {
 }
 
 class _SurfacePainter extends CustomPainter {
-  final ui.Image? image;
+  final List<PollingBox> boxes;
+  final Map<String, ui.Image> images;
   final MapCamera camera;
-  const _SurfacePainter({required this.image, required this.camera});
+  const _SurfacePainter({
+    required this.boxes,
+    required this.images,
+    required this.camera,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final img = image;
-    if (img == null) return;
-    final nw = camera.getOffsetFromOrigin(
-        const LatLng(AppConstants.boxNorth, AppConstants.boxWest));
-    final se = camera.getOffsetFromOrigin(
-        const LatLng(AppConstants.boxSouth, AppConstants.boxEast));
-    final dst = Rect.fromPoints(nw, se);
-    final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
-    canvas.drawImageRect(
-      img,
-      src,
-      dst,
-      Paint()
-        ..filterQuality = FilterQuality.low // bilinear: smooth, no grid lines
-        ..color = Color.fromRGBO(0, 0, 0, _surfaceOpacity),
+    final imagePaint = Paint()
+      ..filterQuality = FilterQuality.low; // bilinear: smooth, no grid lines
+    // All boxes are drawn into ONE layer and the opacity is applied to the
+    // layer as a whole, so where two boxes overlap the color is not doubled.
+    canvas.saveLayer(
+      Offset.zero & size,
+      Paint()..color = Color.fromRGBO(0, 0, 0, _surfaceOpacity),
     );
-    // Faint outline of the monitored area.
-    canvas.drawRect(
-      dst,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = const Color(0x66000000),
-    );
+    for (final box in boxes) {
+      final img = images[box.id];
+      if (img == null) continue;
+      final nw = camera.getOffsetFromOrigin(LatLng(box.north, box.west));
+      final se = camera.getOffsetFromOrigin(LatLng(box.south, box.east));
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        Rect.fromPoints(nw, se),
+        imagePaint,
+      );
+    }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(_SurfacePainter old) =>
-      !identical(old.image, image) || old.camera != camera;
+      !identical(old.images, images) ||
+      !identical(old.boxes, boxes) ||
+      old.camera != camera;
 }
 
 /// Gradient bar with the scale numbers for the selected parameter.

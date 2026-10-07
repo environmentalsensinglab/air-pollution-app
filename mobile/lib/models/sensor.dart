@@ -11,6 +11,9 @@ class Sensor {
   final bool isActive;
   final Reading? latestReading;
 
+  /// Ids of the polling boxes this sensor is inside.
+  final List<String> boxIds;
+
   Sensor({
     required this.id,
     required this.providerSensorId,
@@ -19,6 +22,7 @@ class Sensor {
     required this.longitude,
     required this.isActive,
     this.latestReading,
+    this.boxIds = const [],
   });
 
   // Factory constructor to create from JSON API response
@@ -30,6 +34,9 @@ class Sensor {
       latitude: (json['lat'] as num).toDouble(),
       longitude: (json['lon'] as num).toDouble(),
       isActive: json['is_active'] as bool? ?? true,
+      boxIds: (json['box_ids'] as List<dynamic>? ?? const [])
+          .map((e) => e as String)
+          .toList(),
       latestReading: json['latest_reading'] != null
           ? Reading.fromJson(json['latest_reading'] as Map<String, dynamic>)
           : null,
@@ -45,6 +52,7 @@ class Sensor {
       'latitude': latitude,
       'longitude': longitude,
       'is_active': isActive,
+      'box_ids': boxIds,
       'latest_reading': latestReading?.toJson(),
     };
   }

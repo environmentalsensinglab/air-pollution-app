@@ -6,6 +6,7 @@ import 'package:mobile/core/config/constants.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/location_bounds.dart';
+import 'package:mobile/models/polling_box.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -95,6 +96,27 @@ class ApiClient {
       rethrow; // keep the status code (e.g. 404) for callers
     } catch (e) {
       throw ApiException('Error fetching readings: $e');
+    }
+  }
+
+  /// The monitored areas (polling boxes).
+  Future<List<PollingBox>> fetchBoxes() async {
+    try {
+      final response = await _getWithRetry(_buildUri('/boxes/'));
+      if (response.statusCode == 200) {
+        final List<dynamic> data = json.decode(response.body);
+        return data
+            .map((item) => PollingBox.fromJson(item as Map<String, dynamic>))
+            .toList();
+      }
+      throw ApiException(
+        'Failed to fetch boxes: ${response.statusCode}',
+        statusCode: response.statusCode,
+      );
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Error fetching boxes: $e');
     }
   }
 
