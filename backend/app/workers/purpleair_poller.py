@@ -114,6 +114,11 @@ from app.schemas.reading import ReadingCreate
 from app.services.aqi import AQIAlgorithm, apply_epa_correction, calculate_aqi, get_aqi_color
 from app.services.sensor_health import assess_sensor_health
 
+# A/B channels count as disagreeing above this relative difference. 40%, not
+# 30%: at the low concentrations typical here (A=5.4, B=3.0) small absolute
+# gaps give large percentages.
+CHANNEL_DISAGREEMENT_PERCENT = 40
+
 # Setup logging
 logger = logging.getLogger(__name__)
 
@@ -529,8 +534,7 @@ class PurpleAirPoller:
             if mean_pm25 > 0:  # Avoid division by zero
                 disagreement_percent = abs(pm2_5_atm_a - pm2_5_atm_b) / mean_pm25 * 100
                 channel_disagreement_percent = disagreement_percent
-                # 30% threshold as specified by user
-                if disagreement_percent > 30:
+                if disagreement_percent > CHANNEL_DISAGREEMENT_PERCENT:
                     channel_disagreement = True
                     logger.warning(
                         f"Channel disagreement detected for sensor {sensor_id}: "

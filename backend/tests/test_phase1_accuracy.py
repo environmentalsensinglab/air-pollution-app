@@ -142,3 +142,11 @@ def test_stale_threshold_is_at_least_15_minutes():
 def test_stale_does_not_hide_unreliable_or_offline():
     assert serialize_reading(_reading(30, "unreliable"))["health_status"] == "unreliable"
     assert serialize_reading(_reading(30, "offline"))["health_status"] == "offline"
+
+
+def test_channel_disagreement_threshold_is_40_percent(poller):
+    # 5.4 vs 3.0 is 57% apart (flagged); 5.0 vs 3.5 is 35% apart (not flagged).
+    assert poller._parse_purpleair_response(
+        _member(**{"pm2.5_atm_a": 5.4, "pm2.5_atm_b": 3.0}), uuid.uuid4()).channel_disagreement
+    assert not poller._parse_purpleair_response(
+        _member(**{"pm2.5_atm_a": 5.0, "pm2.5_atm_b": 3.5}), uuid.uuid4()).channel_disagreement
