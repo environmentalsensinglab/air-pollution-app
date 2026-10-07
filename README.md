@@ -1,6 +1,6 @@
 # Air Quality Monitor
 
-Real-time air quality map for Modiin, built on community [PurpleAir](https://www2.purpleair.com/) sensors. A FastAPI backend polls every outdoor PurpleAir sensor inside a configured area every 5 minutes; a Flutter app (web, Android, iOS) shows them on a map with AQI colors, an interpolated heatmap, a sensor list, data table and history graphs, in English and Hebrew.
+Real-time air quality map for Modiin, built on community [PurpleAir](https://www2.purpleair.com/) sensors. A FastAPI backend polls every outdoor PurpleAir sensor inside each configured area ("polling box") every 5 minutes; a Flutter app (web, Android, iOS) shows them on a map with AQI colors, an interpolated heatmap, a sensor list, data table and history graphs, in English and Hebrew.
 
 ```
 PurpleAir API ──(every 5 min, one bounding-box request)──> Celery worker ──> PostgreSQL
@@ -8,7 +8,7 @@ PurpleAir API ──(every 5 min, one bounding-box request)──> Celery worker
 Flutter app (web / Android / iOS) <── FastAPI (Redis-cached, gzipped) ─────────┘
 ```
 
-- **Sensors are discovered automatically**: every outdoor sensor inside the bounding box (`PURPLEAIR_BBOX_*`) is polled and registered; there's no list to maintain.
+- **Sensors are discovered automatically**: every outdoor sensor inside an active polling box is polled and registered; there's no list to maintain. Boxes live in the database (the first one, "Modiin", is created from `PURPLEAIR_BBOX_*` when the database is set up; later they are managed by an admin).
 - **AQI matches map.purpleair.com**: US EPA breakpoints applied to the raw 10-minute PM2.5 average (verified live against the site). The Barkjohn EPA-corrected PM2.5 is stored too, as diagnostic data only.
 - **Freshness is explicit**: readings older than 15 min are flagged `stale` (greyed out, excluded from the heatmap); sensors silent for 24 h are hidden.
 
@@ -49,7 +49,7 @@ python create_admin.py                 # researcher account (optional)
 
 (`docker compose up -d` from the repo root must be running first. `--pool=solo` is only needed on Windows.)
 
-The first scheduled poll runs 5 minutes after beat starts. To poll immediately:
+Beat wakes every minute and polls each active area ("polling box") when it is due, so the first poll happens within a minute of starting beat and then every 5 minutes. To poll every box right now:
 
 ```bash
 celery -A app.workers.celery_app call app.workers.celery_app.poll_purpleair

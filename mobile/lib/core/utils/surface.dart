@@ -116,14 +116,17 @@ double _latFromMercatorY(double y) =>
   return (width: math.max(2, (longSide * aspect).round()), height: longSide);
 }
 
-/// Opaque RGBA pixels covering [box]. Rows are evenly spaced in Mercator y so
-/// the image lines up when it is stretched over the projected box.
+/// Premultiplied RGBA pixels covering [box]. Rows are evenly spaced in Mercator
+/// y so the image lines up when it is stretched over the projected box. The
+/// outermost [featherPx] pixels fade to transparent, so the surface has soft
+/// edges instead of a hard border and nothing is colored outside the box.
 Uint8List rasterizeSurface({
   required SurfaceBox box,
   required List<SurfaceSample> samples,
   required SensorParameter parameter,
   required int width,
   required int height,
+  int featherPx = 10,
 }) {
   final out = Uint8List(width * height * 4);
   if (samples.isEmpty) return out;
@@ -137,11 +140,24 @@ Uint8List rasterizeSurface({
       if (v == null) continue;
       final c = colorForSurfaceValue(parameter, v);
       final i = (row * width + col) * 4;
-      out[i] = (c.r * 255).round();
-      out[i + 1] = (c.g * 255).round();
-      out[i + 2] = (c.b * 255).round();
-      out[i + 3] = 255;
+      final a = _edgeAlpha(col, row, width, height, featherPx);
+      out[i] = (c.r * 255 * a).round();
+      out[i + 1] = (c.g * 255 * a).round();
+      out[i + 2] = (c.b * 255 * a).round();
+      out[i + 3] = (255 * a).round();
     }
   }
   return out;
+}
+
+/// 0..1 opacity of a pixel: 1 inside, easing to 0 over [feather] pixels at the
+/// outer edge (smoothstep, so the fade has no visible start or end line).
+double _edgeAlpha(int col, int row, int width, int height, int feather) {
+  if (feather <= 0) return 1.0;
+  final d = math.min(
+    math.min(col + 0.5, width - col - 0.5),
+    math.min(row + 0.5, height - row - 0.5),
+  );
+  final t = (d / feather).clamp(0.0, 1.0);
+  return t * t * (3 - 2 * t);
 }

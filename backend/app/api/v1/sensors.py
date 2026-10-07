@@ -17,7 +17,7 @@ async def get_all_sensors(
     Retrieve all sensors.
     """
     sensors = await repo.get_all()
-    return sensors
+    return [s for s in sensors if not s.is_hidden]
 
 
 @router.get("/with-readings", response_model=List[dict])

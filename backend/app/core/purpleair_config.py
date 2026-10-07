@@ -109,7 +109,7 @@ RATE_LIMIT_DELAY_MS = 100
 # WHY: Safety mechanism - if a sensor request hangs, timeout prevents pile-up
 # HOW: httpx client uses this in every API request
 # WHAT: Seconds to wait before giving up on a request
-API_REQUEST_TIMEOUT_SECONDS = 30
+API_REQUEST_TIMEOUT_SECONDS = 20
 
 # ============================================================================
 # 4. DATA RETENTION POLICY (HOW MUCH DATA TO KEEP)

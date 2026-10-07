@@ -3,8 +3,17 @@ from uuid import UUID
 from typing import Optional, List, Sequence
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.models.polling import PollingBox
 from app.models.sensor import Sensor
 from app.repositories.reading import HIDE_AFTER, ReadingRepository, serialize_reading
+
+def box_ids_containing(lat: float, lon: float, boxes) -> List[str]:
+    """Ids of the boxes whose rectangle contains the point (edges included)."""
+    return [
+        str(b.id) for b in boxes
+        if b.south <= lat <= b.north and b.west <= lon <= b.east
+    ]
+
 
 class SensorRepository:
     """
@@ -73,8 +82,14 @@ class SensorRepository:
         RETURNS:
         - List of dicts with sensor data + latest_reading embedded
         """
-        sensors_result = await self.session.execute(select(Sensor))
+        sensors_result = await self.session.execute(
+            select(Sensor).where(Sensor.is_hidden.is_(False))
+        )
         sensors = sensors_result.scalars().all()
+
+        boxes = (await self.session.execute(
+            select(PollingBox).where(PollingBox.is_active.is_(True))
+        )).scalars().all()
 
         reading_repo = ReadingRepository(self.session)
         latest_readings = await reading_repo.get_latest_for_all_sensors()
@@ -84,18 +99,24 @@ class SensorRepository:
         response = []
         for sensor in sensors:
             reading = readings_by_sensor.get(sensor.id)
-            # Skip sensors with no recent data at all — offline for a day or
-            # no longer inside the monitored bounding box.
+            # Skip sensors with no recent data at all: offline for a day.
             if reading is None or reading.timestamp < cutoff:
+                continue
+            # A sensor belongs to every active box whose rectangle contains it;
+            # sensors outside all active boxes (old data from a removed or
+            # disabled box) are not shown.
+            box_ids = box_ids_containing(sensor.lat, sensor.lon, boxes)
+            if not box_ids:
                 continue
             response.append({
                 "id": str(sensor.id),
                 "provider": sensor.provider,
                 "provider_sensor_id": sensor.provider_sensor_id,
-                "name": sensor.name,
+                "name": sensor.display_name or sensor.name,
                 "lat": sensor.lat,
                 "lon": sensor.lon,
                 "is_active": sensor.is_active,
+                "box_ids": box_ids,
                 "latest_reading": serialize_reading(reading),
             })
 

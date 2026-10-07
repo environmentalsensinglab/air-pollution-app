@@ -1,5 +1,5 @@
 import uuid
-from sqlalchemy import Column, String, Float, Boolean, Integer
+from sqlalchemy import Column, DateTime, String, Float, Boolean, Integer
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -16,6 +16,12 @@ class Sensor(Base):
     provider_sensor_id = Column(Integer, nullable=False, unique=True, index=True)
 
     name = Column(String, nullable=True)
+    # Set by an admin; shown instead of the PurpleAir name when present.
+    display_name = Column(String, nullable=True)
+    # Hidden sensors are polled and stored but not shown publicly.
+    is_hidden = Column(Boolean, nullable=False, default=False)
+    # Newest PurpleAir report we have seen from this sensor.
+    last_seen_at = Column(DateTime(timezone=True), nullable=True)
 
     lat = Column(Float, nullable=False)
     lon = Column(Float, nullable=False)

@@ -15,6 +15,7 @@ from app.api.v1 import admin as admin_v1
 from app.api.v1 import health as health_v1
 from app.api.v1 import auth as auth_v1
 from app.api.v1 import map as map_v1
+from app.api.v1 import boxes as boxes_v1
 
 # Import ALL models so they're registered with Base.metadata
 # WHY: Base.metadata.create_all() needs to know about all models
@@ -137,6 +138,13 @@ app.include_router(
 app.include_router(
     health_v1.router,
     tags=["Health"],
+)
+
+# Polling boxes (the monitored areas)
+app.include_router(
+    boxes_v1.router,
+    prefix=f"{settings.api_v1_prefix}/boxes",
+    tags=["Boxes"],
 )
 
 # Map and geographic queries
