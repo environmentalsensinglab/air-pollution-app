@@ -115,6 +115,10 @@ def assess_sensor_health(
         reasons.append(f"Low confidence ({int(confidence)}%)")
 
     if reasons:
+        # U4: a sensor that is already suspect AND reads about zero is a dead
+        # sensor, not clean air: treat it as unreliable (gray on the map).
+        if usable_pm2_5 is not None and usable_pm2_5 < DEAD_LASER_PM25_THRESHOLD:
+            return "unreliable", "; ".join(reasons) + "; reads near zero"
         return "degraded", "; ".join(reasons)
 
     return "ok", None

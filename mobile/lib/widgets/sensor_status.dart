@@ -1,0 +1,137 @@
+// Shared status widgets: the AQI badge, the category pill and the status block
+// shown in the sensor detail sheet and the sensor list. Colors come from the
+// shared gradient, text is picked for contrast, and sensors that should not be
+// read as current (stale, unreliable, offline) are gray.
+
+import 'package:flutter/material.dart';
+import 'package:mobile/core/utils/color_scales.dart';
+import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/models/reading.dart';
+
+/// Fill color for a reading's AQI: the gradient color, or gray when inactive.
+Color aqiFillColor(Reading r) =>
+    r.isUnhealthy ? kInactiveGray : colorForParameter(SensorParameter.aqi, r.aqiValue.toDouble());
+
+/// Title for a health status in the current language.
+String statusTitle(AppLocalizations t, String status) {
+  switch (status) {
+    case 'degraded':
+      return t.statusDegraded;
+    case 'stale':
+      return t.statusStale;
+    case 'unreliable':
+      return t.statusUnreliable;
+    case 'offline':
+      return t.statusOffline;
+    default:
+      return t.statusOk;
+  }
+}
+
+/// Color for status text that is readable on the current surface.
+Color statusColor(BuildContext context, String status) {
+  final scheme = Theme.of(context).colorScheme;
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  switch (status) {
+    case 'degraded':
+      return dark ? const Color(0xFFFBBF24) : const Color(0xFF9A4A00);
+    case 'unreliable':
+    case 'offline':
+      return scheme.error;
+    case 'stale':
+      return scheme.onSurface;
+    default:
+      return scheme.onSurfaceVariant;
+  }
+}
+
+/// One line explaining a non-ok status. Stale age is composed here so it can be
+/// translated; other reasons still come from the server (English).
+String? statusReason(AppLocalizations t, Reading r) {
+  if (r.healthStatus == 'stale') return t.noUpdateFor(r.ageMinutes);
+  return r.healthReason;
+}
+
+/// Square AQI value badge with contrast-picked text.
+class AqiBadge extends StatelessWidget {
+  const AqiBadge({super.key, required this.reading, this.size = 48});
+  final Reading reading;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = aqiFillColor(reading);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        '${reading.aqiValue}',
+        style: TextStyle(
+          color: textColorOn(fill),
+          fontWeight: FontWeight.bold,
+          fontSize: size * 0.38,
+        ),
+      ),
+    );
+  }
+}
+
+/// AQI category name on a filled pill.
+class CategoryPill extends StatelessWidget {
+  const CategoryPill({super.key, required this.reading});
+  final Reading reading;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = aqiFillColor(reading);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        reading.aqiCategory,
+        style: TextStyle(
+          color: textColorOn(fill),
+          fontWeight: FontWeight.w600,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+}
+
+/// Bold status title with the reason underneath. Renders nothing when ok.
+class StatusBlock extends StatelessWidget {
+  const StatusBlock({super.key, required this.reading});
+  final Reading reading;
+
+  @override
+  Widget build(BuildContext context) {
+    if (reading.healthStatus == 'ok') return const SizedBox.shrink();
+    final t = AppLocalizations.of(context);
+    final color = statusColor(context, reading.healthStatus);
+    final reason = statusReason(t, reading);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            statusTitle(t, reading.healthStatus),
+            style: TextStyle(
+                color: color, fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          if (reason != null)
+            Text(reason, style: Theme.of(context).textTheme.bodyMedium),
+        ],
+      ),
+    );
+  }
+}

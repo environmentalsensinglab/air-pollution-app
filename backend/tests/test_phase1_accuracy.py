@@ -105,6 +105,9 @@ def _health(**kw):
         ({"confidence": 10}, "unreliable"),                                     # U3
         ({"confidence": 10, "channel_flags": 1, "usable_pm2_5": 9.0}, "degraded"),  # one channel flagged + low confidence stays degraded
         ({"confidence": 50}, "degraded"),
+        ({"confidence": 50, "usable_pm2_5": 0.1}, "unreliable"),               # U4: suspect and reads ~0
+        ({"channel_disagreement": True, "usable_pm2_5": 0.2}, "unreliable"),   # U4
+        ({"confidence": 50, "usable_pm2_5": 6.0}, "degraded"),
         ({"channel_b_status": "missing", "usable_pm2_5": 9.0}, "degraded"),
         ({"channel_a_status": "missing", "channel_b_status": "missing"}, "offline"),
         ({"last_seen": int(NOW.timestamp()) - 1800}, "stale"),

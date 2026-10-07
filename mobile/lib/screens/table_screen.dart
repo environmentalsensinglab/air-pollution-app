@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/services/api_client.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/widgets/sensor_status.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/sensor.dart';
 
@@ -129,8 +130,8 @@ class _TableScreenState extends State<TableScreen> {
                 const DataColumn(label: Text('AQI')),
                 const DataColumn(label: Text('PM2.5')),
                 const DataColumn(label: Text('PM10')),
-                DataColumn(label: Text(t.temperature)),
-                DataColumn(label: Text(t.humidity)),
+                DataColumn(label: Text('${t.estTemperature} (°C)')),
+                DataColumn(label: Text('${t.relHumidity} (%)')),
                 DataColumn(label: Text(t.status)),
               ],
               rows: sensors.map((s) {
@@ -244,13 +245,15 @@ class _TableScreenState extends State<TableScreen> {
   }
 
   Widget _statusChip(String status) {
-    if (status == 'ok') {
-      return const Icon(Icons.check_circle, color: Colors.green, size: 18);
-    }
-    final color = status == 'offline'
-        ? Colors.red
-        : (status == 'stale' ? Colors.grey : Colors.orange);
-    return Text(status, style: TextStyle(color: color, fontSize: 12));
+    final t = AppLocalizations.of(context);
+    return Text(
+      statusTitle(t, status),
+      style: TextStyle(
+        color: statusColor(context, status),
+        fontSize: 12,
+        fontWeight: status == 'ok' ? FontWeight.w400 : FontWeight.w700,
+      ),
+    );
   }
 
   static String _f(double? v) => v == null ? '—' : v.toStringAsFixed(1);

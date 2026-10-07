@@ -157,6 +157,9 @@ class Reading {
       healthStatus == 'stale' ||
       healthStatus == 'unreliable';
 
+  /// Minutes since this reading was reported.
+  int get ageMinutes => DateTime.now().difference(timestamp).inMinutes;
+
   /// Return the numeric value for a given coloring parameter.
   double? valueFor(SensorParameter p) {
     switch (p) {
