@@ -40,6 +40,33 @@ class AppLocalizations {
       'temperature': 'Temperature',
       'humidity': 'Humidity',
       'tenMinAverage': '10-minute average',
+      'area': 'Area',
+      'pickSensor': 'Pick a sensor',
+      'range6h': '6 h',
+      'range24h': '24 h',
+      'range7d': '7 d',
+      'range30d': '30 d',
+      'rangeCustom': 'Custom',
+      'customRangeTitle': 'Custom range',
+      'rangeFrom': 'From',
+      'rangeTo': 'To',
+      'apply': 'Apply',
+      'cancel': 'Cancel',
+      'invalidRange': 'The end must be after the start',
+      'averaging': 'Averaging',
+      'avgAuto': 'Auto',
+      'avgRaw': 'Every reading',
+      'avg5m': '5 min',
+      'avg10m': '10 min',
+      'avg30m': '30 min',
+      'avg1h': '1 hour',
+      'avg1d': '1 day',
+      'selectAll': 'Select all',
+      'clearAll': 'Clear',
+      'allBoxes': 'All areas',
+      'rows': 'rows',
+      'historyLoadFailed': 'Could not load history',
+      'tooltipSensorsHint': 'Pick at least one sensor and one parameter',
       'statusOk': 'OK',
       'statusDegraded': 'Degraded',
       'statusStale': 'Stale',
@@ -123,6 +150,33 @@ class AppLocalizations {
       'temperature': 'טמפרטורה',
       'humidity': 'לחות',
       'tenMinAverage': 'ממוצע 10 דקות',
+      'area': 'אזור',
+      'pickSensor': 'בחרו חיישן',
+      'range6h': '6 ש׳',
+      'range24h': '24 ש׳',
+      'range7d': '7 י׳',
+      'range30d': '30 י׳',
+      'rangeCustom': 'מותאם אישית',
+      'customRangeTitle': 'טווח מותאם אישית',
+      'rangeFrom': 'מ',
+      'rangeTo': 'עד',
+      'apply': 'החל',
+      'cancel': 'ביטול',
+      'invalidRange': 'הסיום חייב להיות אחרי ההתחלה',
+      'averaging': 'ממוצע',
+      'avgAuto': 'אוטומטי',
+      'avgRaw': 'כל מדידה',
+      'avg5m': '5 דקות',
+      'avg10m': '10 דקות',
+      'avg30m': '30 דקות',
+      'avg1h': 'שעה',
+      'avg1d': 'יום',
+      'selectAll': 'בחר הכול',
+      'clearAll': 'נקה',
+      'allBoxes': 'כל האזורים',
+      'rows': 'שורות',
+      'historyLoadFailed': 'לא ניתן לטעון היסטוריה',
+      'tooltipSensorsHint': 'בחרו לפחות חיישן אחד ופרמטר אחד',
       'statusOk': 'תקין',
       'statusDegraded': 'איכות מופחתת',
       'statusStale': 'נתונים ישנים',
@@ -208,6 +262,33 @@ class AppLocalizations {
   String get temperature => _t('temperature');
   String get humidity => _t('humidity');
   String get tenMinAverage => _t('tenMinAverage');
+  String get area => _t('area');
+  String get pickSensor => _t('pickSensor');
+  String get range6h => _t('range6h');
+  String get range24h => _t('range24h');
+  String get range7d => _t('range7d');
+  String get range30d => _t('range30d');
+  String get rangeCustom => _t('rangeCustom');
+  String get customRangeTitle => _t('customRangeTitle');
+  String get rangeFrom => _t('rangeFrom');
+  String get rangeTo => _t('rangeTo');
+  String get apply => _t('apply');
+  String get cancel => _t('cancel');
+  String get invalidRange => _t('invalidRange');
+  String get averaging => _t('averaging');
+  String get avgAuto => _t('avgAuto');
+  String get avgRaw => _t('avgRaw');
+  String get avg5m => _t('avg5m');
+  String get avg10m => _t('avg10m');
+  String get avg30m => _t('avg30m');
+  String get avg1h => _t('avg1h');
+  String get avg1d => _t('avg1d');
+  String get selectAll => _t('selectAll');
+  String get clearAll => _t('clearAll');
+  String get allBoxes => _t('allBoxes');
+  String get rows => _t('rows');
+  String get historyLoadFailed => _t('historyLoadFailed');
+  String get tooltipSensorsHint => _t('tooltipSensorsHint');
   String get statusOk => _t('statusOk');
   String get statusDegraded => _t('statusDegraded');
   String get statusStale => _t('statusStale');
@@ -268,6 +349,10 @@ class AppLocalizations {
   String get locationNotFound => _t('locationNotFound');
   String get serverUnreachable => _t('serverUnreachable');
   String get searchFailed => _t('searchFailed');
+
+  /// "3 sensors" in the sensor picker header.
+  String sensorsSelected(int n) =>
+      locale.languageCode == 'he' ? '$n נבחרו' : '$n selected';
 
   /// "No update for 23 min" (stale sensors).
   String noUpdateFor(int mins) {

@@ -1,13 +1,16 @@
 from uuid import UUID
 from datetime import datetime, timedelta, timezone
 from typing import Sequence, Optional
-from sqlalchemy import select, func, text
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import literal, select, func, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.purpleair_config import POLLING_INTERVAL_SECONDS
 from app.models.reading import Reading
 from app.schemas.reading import ReadingCreate
+from app.services.aggregation import BUCKETS
 from app.services.aqi import calculate_aqi_epa
 
 
@@ -203,6 +206,67 @@ class ReadingRepository:
         )
         result = await self.session.execute(stmt)
         return result.scalar_one()
+
+    async def aggregate_for_sensors(
+        self,
+        sensor_ids: list[UUID],
+        start: datetime,
+        end: datetime,
+        bucket: str,
+        tz: str,
+    ):
+        """
+        Averages per sensor and time bucket, oldest first.
+
+        Rows: (sensor_id, bucket_start, pm2_5, pm10_0, pm1_0, temperature_est_c,
+        humidity_est, pressure, n). Samples flagged offline or unreliable are
+        left out. "raw" returns every stored reading unaveraged. "1d" buckets
+        are local calendar days in [tz], so they follow daylight saving time;
+        shorter buckets are aligned to local midnight.
+        """
+        columns = (
+            func.avg(Reading.pm2_5), func.avg(Reading.pm10_0), func.avg(Reading.pm1_0),
+            func.avg(Reading.temperature_est_c), func.avg(Reading.humidity_est),
+            func.avg(Reading.pressure), func.count(),
+        )
+        usable = (
+            (Reading.health_status.is_(None))
+            | (Reading.health_status.notin_(("offline", "unreliable")))
+        )
+        window = (
+            Reading.sensor_id.in_(sensor_ids),
+            Reading.timestamp >= start,
+            Reading.timestamp < end,
+            usable,
+        )
+        if bucket == "raw":
+            stmt = (
+                select(
+                    Reading.sensor_id, Reading.timestamp,
+                    Reading.pm2_5, Reading.pm10_0, Reading.pm1_0,
+                    Reading.temperature_est_c, Reading.humidity_est, Reading.pressure,
+                    literal(1),
+                )
+                .where(*window)
+                .order_by(Reading.sensor_id, Reading.timestamp)
+            )
+        else:
+            if bucket == "1d":
+                local_day = func.date_trunc("day", func.timezone(tz, Reading.timestamp))
+                bin_start = func.timezone(tz, local_day)
+            else:
+                origin = datetime(2001, 1, 1, tzinfo=ZoneInfo(tz))
+                bin_start = func.date_bin(
+                    literal(BUCKETS[bucket]), Reading.timestamp, literal(origin)
+                )
+            stmt = (
+                select(Reading.sensor_id, bin_start.label("bucket_start"), *columns)
+                .where(*window)
+                .group_by(Reading.sensor_id, "bucket_start")
+                .order_by(Reading.sensor_id, "bucket_start")
+            )
+        result = await self.session.execute(stmt)
+        return result.all()
 
     async def get_latest_for_sensor(self, sensor_id: UUID) -> Optional[Reading]:
         """
