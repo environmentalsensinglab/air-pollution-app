@@ -9,10 +9,12 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile/core/config/constants.dart';
+import 'package:mobile/core/services/api_client.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/utils/color_scales.dart';
 import 'package:mobile/core/utils/surface.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/models/place_suggestion.dart';
 import 'package:mobile/models/polling_box.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/sensor.dart';
@@ -28,6 +30,7 @@ class MapScreen extends StatefulWidget {
 class _MapScreenState extends State<MapScreen> {
   final TextEditingController _searchController = TextEditingController();
   final MapController _mapController = MapController();
+  final FocusNode _searchFocus = FocusNode();
 
   // Lets the user turn the color surface off for maximum responsiveness.
   bool _showHeatmap = true;
@@ -47,6 +50,7 @@ class _MapScreenState extends State<MapScreen> {
   void dispose() {
     context.read<MapViewProvider>().removeListener(_onMapViewChanged);
     _searchController.dispose();
+    _searchFocus.dispose();
     _mapController.dispose();
     super.dispose();
   }
@@ -121,6 +125,98 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
+  /// Latest suggestion request; older answers are ignored when a newer
+  /// keystroke has started another one.
+  int _searchSeq = 0;
+
+  /// Suggestions for the text currently in the box (null = none loaded yet).
+  List<PlaceSuggestion>? _loadedFor;
+  String _loadedText = '';
+
+  /// Suggestions for [text], waiting [delay] first so fast typing sends one
+  /// request instead of one per key.
+  Future<List<PlaceSuggestion>> _suggest(String text, {Duration? delay}) async {
+    final query = text.trim();
+    final locationProvider = context.read<LocationSearchProvider>();
+    if (query.length < 2) {
+      _loadedFor = null;
+      locationProvider.endSearch();
+      return const [];
+    }
+    final id = ++_searchSeq;
+    if (delay != null) await Future.delayed(delay);
+    if (id != _searchSeq || !mounted) return const [];
+
+    locationProvider.beginSearch();
+    LatLng? center;
+    try {
+      center = _mapController.camera.center;
+    } catch (_) {}
+    final lang = Localizations.localeOf(context).languageCode;
+    try {
+      final results = await ApiClient().searchSuggestions(
+        query,
+        lang: lang,
+        nearLat: center?.latitude,
+        nearLon: center?.longitude,
+      );
+      if (id != _searchSeq || !mounted) return const [];
+      _loadedFor = results;
+      _loadedText = query;
+      locationProvider.endSearch(
+        error: results.isEmpty && query.length >= 3 ? SearchError.notFound : null,
+      );
+      return results;
+    } catch (_) {
+      if (id == _searchSeq && mounted) {
+        locationProvider.endSearch(error: SearchError.failed);
+      }
+      return const [];
+    }
+  }
+
+  /// Move the map to the chosen place and drop a pin.
+  void _goTo(PlaceSuggestion place) {
+    final locationProvider = context.read<LocationSearchProvider>();
+    final mapProvider = context.read<MapViewProvider>();
+    FocusScope.of(context).unfocus();
+    locationProvider.selectSuggestion(place);
+    if (place.hasBounds) {
+      mapProvider.animateToBounds(
+        north: place.north!,
+        south: place.south!,
+        east: place.east!,
+        west: place.west!,
+      );
+    } else {
+      mapProvider.updateCenter(place.lat, place.lon);
+      mapProvider.setZoom(16);
+    }
+  }
+
+  /// Enter pressed before the suggestions arrived: wait for them and take the
+  /// top one (a city when there is one).
+  Future<void> _submit(String text) async {
+    final query = text.trim();
+    if (query.length < 2) return;
+    final ready = _loadedFor != null && _loadedText == query;
+    final results = ready ? _loadedFor! : await _suggest(query);
+    if (results.isNotEmpty && mounted) _goTo(results.first);
+  }
+
+  IconData _iconFor(PlaceKind kind) {
+    switch (kind) {
+      case PlaceKind.city:
+        return Icons.location_city;
+      case PlaceKind.area:
+        return Icons.holiday_village_outlined;
+      case PlaceKind.street:
+        return Icons.signpost_outlined;
+      case PlaceKind.other:
+        return Icons.place_outlined;
+    }
+  }
+
   Widget _buildSearchBar() {
     final t = AppLocalizations.of(context);
     return Container(
@@ -130,81 +226,106 @@ class _MapScreenState extends State<MapScreen> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: t.searchHint,
-                  prefixIcon: const Icon(Icons.location_on),
-                  // Rebuild ONLY the clear button as the user types, instead of
-                  // setState() which would rebuild the whole map (causing lag).
-                  suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _searchController,
-                    builder: (context, value, _) {
-                      if (value.text.isEmpty) return const SizedBox.shrink();
-                      return IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          locationProvider.clearSearch();
-                          locationProvider.clearPins();
-                          context.read<SensorProvider>().fetchLatestReadings();
-                        },
-                      );
-                    },
+              LayoutBuilder(
+                builder: (context, constraints) => RawAutocomplete<PlaceSuggestion>(
+                  textEditingController: _searchController,
+                  focusNode: _searchFocus,
+                  displayStringForOption: (s) => s.name,
+                  optionsBuilder: (value) => _suggest(
+                    value.text,
+                    delay: const Duration(milliseconds: 300),
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  filled: true,
-                  fillColor: Colors.grey[100],
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-                onSubmitted: (value) async {
-                  if (value.isNotEmpty) {
-                    final sensorProvider = context.read<SensorProvider>();
-                    final mapProvider = context.read<MapViewProvider>();
-                    // Bias the search toward what the user is currently viewing.
-                    LatLng? center;
-                    try {
-                      center = _mapController.camera.center;
-                    } catch (_) {}
-                    await locationProvider.searchLocation(
-                      value,
-                      nearLat: center?.latitude,
-                      nearLon: center?.longitude,
+                  onSelected: _goTo,
+                  fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
+                    return TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: t.searchHint,
+                        prefixIcon: const Icon(Icons.location_on),
+                        // Rebuild ONLY the clear button as the user types,
+                        // not the whole map.
+                        suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: controller,
+                          builder: (context, value, _) {
+                            if (value.text.isEmpty) return const SizedBox.shrink();
+                            return IconButton(
+                              tooltip: t.clearAll,
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                controller.clear();
+                                locationProvider.clearSearch();
+                                locationProvider.clearPins();
+                                context.read<SensorProvider>().fetchLatestReadings();
+                              },
+                            );
+                          },
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        filled: true,
+                        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onSubmitted: (text) {
+                        // Picks the highlighted suggestion when the list is open.
+                        onSubmitted();
+                        if (_loadedFor == null || _loadedFor!.isEmpty) _submit(text);
+                      },
                     );
-                    if (!mounted) return;
-                    if (locationProvider.currentLocation != null) {
-                      final loc = locationProvider.currentLocation!;
-                      final bounds = locationProvider.getCurrentBounds();
-                      // Just move/zoom the map to the searched place. We keep the
-                      // full sensor list loaded so the color surface stays
-                      // visible (restricting to the search bbox would drop every
-                      // sensor when searching a street with none on it).
-                      if (bounds != null) {
-                        mapProvider.animateToBounds(
-                          north: bounds['north']!,
-                          south: bounds['south']!,
-                          east: bounds['east']!,
-                          west: bounds['west']!,
-                        );
-                      } else {
-                        mapProvider.updateCenter(loc.latitude, loc.longitude);
-                        mapProvider.setZoom(16);
-                      }
-                      // Ensure all sensors are present (in case a previous action
-                      // cleared them) without waiting/blocking the pan.
-                      if (sensorProvider.sensors.isEmpty) {
-                        sensorProvider.fetchLatestReadings();
-                      }
-                    }
-                  }
-                },
+                  },
+                  optionsViewBuilder: (context, onSelected, options) {
+                    final scheme = Theme.of(context).colorScheme;
+                    final highlighted = AutocompleteHighlightedOption.of(context);
+                    return Align(
+                      alignment: AlignmentDirectional.topStart,
+                      child: Material(
+                        elevation: 0,
+                        color: scheme.surface,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(4),
+                          side: BorderSide(color: scheme.outlineVariant),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth,
+                            minWidth: constraints.maxWidth,
+                            maxHeight: 320,
+                          ),
+                          child: ListView.builder(
+                            padding: EdgeInsets.zero,
+                            shrinkWrap: true,
+                            itemCount: options.length,
+                            itemBuilder: (context, i) {
+                              final s = options.elementAt(i);
+                              return Semantics(
+                                button: true,
+                                label: s.label,
+                                child: ListTile(
+                                  dense: true,
+                                  selected: i == highlighted,
+                                  selectedTileColor: scheme.secondaryContainer,
+                                  leading: Icon(_iconFor(s.kind)),
+                                  title: Text(s.name),
+                                  subtitle:
+                                      s.context.isEmpty ? null : Text(s.context),
+                                  onTap: () => onSelected(s),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
               if (locationProvider.isSearching)
                 const Padding(
                   padding: EdgeInsets.only(top: 6),
-                  child: SizedBox(height: 18, child: LinearProgressIndicator()),
+                  child: SizedBox(height: 4, child: LinearProgressIndicator()),
                 ),
               if (locationProvider.currentLocation != null)
                 Padding(
@@ -223,7 +344,9 @@ class _MapScreenState extends State<MapScreen> {
                     locationProvider.searchError == SearchError.notFound
                         ? t.locationNotFound
                         : t.searchFailed,
-                    style: const TextStyle(color: Colors.red, fontSize: 12),
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 12),
                   ),
                 ),
             ],

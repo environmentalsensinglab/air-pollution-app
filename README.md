@@ -109,6 +109,8 @@ Backend settings come from `backend/.env` (development) or `.env.prod` (producti
 | `CORS_ORIGINS`, `ALLOWED_HOSTS` | Allowed web origins / API hostnames |
 | `SITE_ADDRESS` | Production domain served by Caddy |
 | `DATA_RETENTION_DAYS` | How long readings are kept (default 365) |
+| `MAPTILER_SERVER_KEY` | MapTiler key for place-search suggestions, used only by the server. Create a second key, separate from the web/app tile key. Without it, search shows an error |
+| `SEARCH_COUNTRIES` | Countries place search is limited to (default `il`) |
 
 Flutter build-time settings (`--dart-define`): `API_BASE_URL`, `MAPTILER_KEY`.
 

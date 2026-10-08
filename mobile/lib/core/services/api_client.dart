@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:mobile/core/config/constants.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/models/reading.dart';
-import 'package:mobile/models/location_bounds.dart';
+import 'package:mobile/models/place_suggestion.dart';
 import 'package:mobile/models/aggregate.dart';
 import 'package:mobile/models/polling_box.dart';
 
@@ -121,41 +121,38 @@ class ApiClient {
     }
   }
 
-  /// Search for location by name — passes query raw so Uri handles encoding.
-  /// [nearLat]/[nearLon] (the current map center) bias results toward what the
-  /// user is looking at, so a street name resolves to the nearby city.
-  Future<LocationBounds> searchLocation(
+  /// Place suggestions for the text typed so far (cities first). [nearLat] and
+  /// [nearLon] are the map center and bias results toward what the user sees.
+  Future<List<PlaceSuggestion>> searchSuggestions(
     String query, {
+    required String lang,
     double? nearLat,
     double? nearLon,
   }) async {
+    final params = {
+      'q': query,
+      'lang': lang,
+      if (nearLat != null && nearLon != null) ...{
+        // Rounded: the server shares cache entries between nearby centers.
+        'near_lat': nearLat.toStringAsFixed(2),
+        'near_lon': nearLon.toStringAsFixed(2),
+      },
+    };
     try {
-      final params = {'query': query};
-      if (nearLat != null && nearLon != null) {
-        params['near_lat'] = nearLat.toString();
-        params['near_lon'] = nearLon.toString();
-      }
-      final uri = _buildUri(
-        AppConstants.mapBoundsEndpoint,
-        queryParams: params,
-      );
-      final response = await _getWithRetry(uri);
-
+      final response =
+          await _getWithRetry(_buildUri('/map/search', queryParams: params));
       if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        return LocationBounds.fromJson(data as Map<String, dynamic>);
-      } else if (response.statusCode == 404) {
-        throw ApiException('Location not found', statusCode: 404);
-      } else {
-        throw ApiException(
-          'Failed to search location: ${response.statusCode}',
-          statusCode: response.statusCode,
-        );
+        final data = json.decode(response.body) as List<dynamic>;
+        return data
+            .map((e) => PlaceSuggestion.fromJson(e as Map<String, dynamic>))
+            .toList();
       }
+      throw ApiException('Search failed: ${response.statusCode}',
+          statusCode: response.statusCode);
     } on ApiException {
-      rethrow; // keep the status code (e.g. 404) for callers
+      rethrow;
     } catch (e) {
-      throw ApiException('Error searching location: $e');
+      throw ApiException('Error searching: $e');
     }
   }
 
