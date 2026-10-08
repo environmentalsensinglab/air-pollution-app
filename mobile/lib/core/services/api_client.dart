@@ -6,6 +6,7 @@ import 'package:mobile/core/config/constants.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/location_bounds.dart';
+import 'package:mobile/models/aggregate.dart';
 import 'package:mobile/models/polling_box.dart';
 
 class ApiException implements Exception {
@@ -204,6 +205,45 @@ class ApiClient {
       rethrow; // keep the status code (e.g. 404) for callers
     } catch (e) {
       throw ApiException('Error fetching sensor history: $e');
+    }
+  }
+
+  /// Readings averaged into time buckets for the graphs and the table.
+  /// [bucket] null lets the server choose by range length. A 422 carries the
+  /// server's explanation (e.g. too many points) in [ApiException.message].
+  Future<AggregateResult> fetchAggregate({
+    required List<String> sensorIds,
+    required DateTime start,
+    required DateTime end,
+    String? bucket,
+    String tz = 'Asia/Jerusalem',
+  }) async {
+    final params = {
+      'sensor_ids': sensorIds.join(','),
+      'start': start.toUtc().toIso8601String(),
+      'end': end.toUtc().toIso8601String(),
+      'tz': tz,
+      if (bucket != null) 'bucket': bucket,
+    };
+    try {
+      final uri = _buildUri('${AppConstants.readingsEndpoint}/aggregate',
+          queryParams: params);
+      final response = await _getWithRetry(uri);
+      if (response.statusCode == 200) {
+        return AggregateResult.fromJson(
+            json.decode(response.body) as Map<String, dynamic>);
+      }
+      var message = 'Failed to fetch history: ${response.statusCode}';
+      if (response.statusCode == 422) {
+        try {
+          message = (json.decode(response.body) as Map)['detail'].toString();
+        } catch (_) {}
+      }
+      throw ApiException(message, statusCode: response.statusCode);
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw ApiException('Error fetching history: $e');
     }
   }
 
