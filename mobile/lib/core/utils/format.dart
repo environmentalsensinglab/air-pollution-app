@@ -23,3 +23,7 @@ String formatDate(BuildContext context, DateTime t) {
 
 /// "14:30" in local time.
 String formatTime(DateTime t) => DateFormat('HH:mm').format(t.toLocal());
+
+/// Keeps a run of numbers, units or coordinates in left-to-right order inside
+/// right-to-left (Hebrew) text, e.g. "5.6 µg/m³" or "31.8969° N, 35.0088° E".
+String ltr(String text) => '\u2066$text\u2069';

@@ -1,7 +1,12 @@
 /// About Screen - App information and credits
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:mobile/core/providers/app_state.dart';
+import 'package:mobile/core/utils/color_scales.dart';
+import 'package:mobile/core/utils/format.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/models/reading.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
@@ -15,6 +20,13 @@ class AboutScreen extends StatelessWidget {
         title: Text(t.aboutTitle),
         centerTitle: true,
         elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: t.language,
+            icon: const Icon(Icons.translate),
+            onPressed: () => context.read<LocaleProvider>().toggle(),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -33,7 +45,7 @@ class AboutScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text('v1.0.0', style: Theme.of(context).textTheme.bodySmall),
+                  Text(ltr('v1.0.0'), style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
             ),
@@ -78,15 +90,16 @@ class AboutScreen extends StatelessWidget {
             const SizedBox(height: 24),
             _SectionHeader(t.aboutSectionAqiScale),
             const SizedBox(height: 12),
-            _buildAqiIndicator(t.aqiGoodLabel, '0-50', t.aqiGoodDesc),
-            _buildAqiIndicator(t.aqiModerateLabel, '51-100', t.aqiModerateDesc),
+            _buildAqiIndicator(t.catGood, '0-50', t.aqiGoodDesc, 25),
+            _buildAqiIndicator(t.catModerate, '51-100', t.aqiModerateDesc, 75),
             _buildAqiIndicator(
-                t.aqiSensitiveLabel, '101-150', t.aqiSensitiveDesc),
+                t.catSensitive, '101-150', t.aqiSensitiveDesc, 125),
             _buildAqiIndicator(
-                t.aqiUnhealthyLabel, '151-200', t.aqiUnhealthyDesc),
+                t.catUnhealthy, '151-200', t.aqiUnhealthyDesc, 175),
             _buildAqiIndicator(
-                t.aqiVeryUnhealthyLabel, '201-300', t.aqiVeryUnhealthyDesc),
-            _buildAqiIndicator(t.aqiHazardousLabel, '301+', t.aqiHazardousDesc),
+                t.catVeryUnhealthy, '201-300', t.aqiVeryUnhealthyDesc, 250),
+            _buildAqiIndicator(
+                t.catHazardous, '301+', t.aqiHazardousDesc, 320),
             const SizedBox(height: 32),
           ],
         ),
@@ -111,7 +124,8 @@ class AboutScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAqiIndicator(String level, String range, String description) {
+  Widget _buildAqiIndicator(
+      String level, String range, String description, double sampleAqi) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -119,10 +133,19 @@ class AboutScreen extends StatelessWidget {
         children: [
           Row(
             children: [
+              Container(
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: colorForParameter(SensorParameter.aqi, sampleAqi),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 8),
               Text(level, style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(width: 12),
               Text(
-                range,
+                ltr(range),
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
             ],

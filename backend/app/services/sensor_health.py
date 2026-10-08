@@ -19,8 +19,9 @@ These are intentionally coarse so the frontend can map them to a chip/marker
 without knowing PurpleAir internals.
 """
 
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 # PurpleAir confidence below this is treated as degraded data quality (0-100).
 CONFIDENCE_DEGRADED_THRESHOLD = 70
@@ -33,7 +34,19 @@ DEAD_LASER_PM25_THRESHOLD = 0.5           # U2: only channel left reads below th
 _DEAD_STATUSES = (None, "missing", "offline")
 
 
-def assess_sensor_health(
+@dataclass(frozen=True)
+class Reason:
+    """One thing wrong with a sensor: a stable [code] for the app to translate,
+    its [params] (numbers to show) and the English [text] used in logs/the DB."""
+    code: str
+    text: str
+    params: Dict[str, float] = field(default_factory=dict)
+
+    def as_dict(self) -> dict:
+        return {"code": self.code, **self.params}
+
+
+def evaluate_health(
     *,
     channel_a_status: Optional[str],
     channel_b_status: Optional[str],
@@ -46,9 +59,11 @@ def assess_sensor_health(
     usable_pm2_5: Optional[float] = None,
     usable_count_0_3: Optional[float] = None,
     now: Optional[datetime] = None,
-) -> Tuple[str, Optional[str]]:
+) -> Tuple[str, List[Reason]]:
     """
-    Return (health_status, health_reason).
+    Return (health_status, reasons). The single source of truth for the rules;
+    assess_sensor_health (English text) and health_reason_codes (for the app to
+    translate) are thin wrappers.
 
     Args:
         channel_a_status / channel_b_status: "healthy" | "error" | "missing" | "offline"
@@ -68,19 +83,19 @@ def assess_sensor_health(
 
     # --- Offline: nothing usable came back ---
     if a_dead and b_dead:
-        return "offline", "No data from either channel"
+        return "offline", [Reason("no_data", "No data from either channel")]
 
     # --- Unreliable: reporting, but the data should not be trusted ---
     # U1: PurpleAir downgraded both channels.
     if channel_flags == 3:
-        return "unreliable", "Both channels flagged by PurpleAir"
+        return "unreliable", [Reason("both_flagged", "Both channels flagged by PurpleAir")]
     # U2: only one usable channel left and it looks dead (no particles at all).
     one_channel_left = a_dead != b_dead or channel_flags in (1, 2)
     if one_channel_left:
         if usable_pm2_5 is not None and usable_pm2_5 < DEAD_LASER_PM25_THRESHOLD:
-            return "unreliable", "Remaining channel reads near zero"
+            return "unreliable", [Reason("remaining_near_zero", "Remaining channel reads near zero")]
         if usable_count_0_3 is not None and usable_count_0_3 == 0:
-            return "unreliable", "Remaining channel counts no particles"
+            return "unreliable", [Reason("remaining_no_particles", "Remaining channel counts no particles")]
     # U3: nothing is flagged but PurpleAir itself has almost no confidence.
     if (
         channel_flags == 0
@@ -88,37 +103,53 @@ def assess_sensor_health(
         and channel_a_status == "healthy" and channel_b_status == "healthy"
         and confidence is not None and confidence < UNRELIABLE_CONFIDENCE_THRESHOLD
     ):
-        return "unreliable", f"Very low confidence ({int(confidence)}%)"
+        return "unreliable", [Reason(
+            "very_low_confidence", f"Very low confidence ({int(confidence)}%)",
+            {"confidence": int(confidence)})]
 
     # --- Stale: reporting, but data is old (> 2x our polling interval) ---
     if last_seen is not None:
         age_seconds = now.timestamp() - last_seen
         if age_seconds > 2 * polling_interval_seconds:
-            return "stale", f"Data is {int(age_seconds // 60)} min old"
+            minutes = int(age_seconds // 60)
+            return "stale", [Reason("stale", f"Data is {minutes} min old", {"minutes": minutes})]
 
     # --- Degraded: present but suspect ---
-    reasons = []
+    reasons: List[Reason] = []
     if a_dead:
-        reasons.append("Channel A not reporting")
+        reasons.append(Reason("channel_a_missing", "Channel A not reporting"))
     if b_dead:
-        reasons.append("Channel B not reporting")
+        reasons.append(Reason("channel_b_missing", "Channel B not reporting"))
     if channel_a_status == "error":
-        reasons.append("Channel A out of range")
+        reasons.append(Reason("channel_a_range", "Channel A out of range"))
     if channel_b_status == "error":
-        reasons.append("Channel B out of range")
+        reasons.append(Reason("channel_b_range", "Channel B out of range"))
     if channel_disagreement:
         if channel_disagreement_percent is not None:
-            reasons.append(f"Channels A/B disagree ({channel_disagreement_percent:.0f}%)")
+            pct = int(round(channel_disagreement_percent))
+            reasons.append(Reason("channels_disagree", f"Channels A/B disagree ({pct}%)", {"percent": pct}))
         else:
-            reasons.append("Channels A/B disagree")
+            reasons.append(Reason("channels_disagree", "Channels A/B disagree"))
     if confidence is not None and confidence < CONFIDENCE_DEGRADED_THRESHOLD:
-        reasons.append(f"Low confidence ({int(confidence)}%)")
+        reasons.append(Reason("low_confidence", f"Low confidence ({int(confidence)}%)",
+                              {"confidence": int(confidence)}))
 
     if reasons:
         # U4: a sensor that is already suspect AND reads about zero is a dead
         # sensor, not clean air: treat it as unreliable (gray on the map).
         if usable_pm2_5 is not None and usable_pm2_5 < DEAD_LASER_PM25_THRESHOLD:
-            return "unreliable", "; ".join(reasons) + "; reads near zero"
-        return "degraded", "; ".join(reasons)
+            return "unreliable", reasons + [Reason("reads_near_zero", "reads near zero")]
+        return "degraded", reasons
 
-    return "ok", None
+    return "ok", []
+
+
+def assess_sensor_health(**kwargs) -> Tuple[str, Optional[str]]:
+    """Return (health_status, health_reason) with the reason as English text."""
+    status, reasons = evaluate_health(**kwargs)
+    return status, ("; ".join(r.text for r in reasons) if reasons else None)
+
+
+def health_reason_codes(**kwargs) -> List[dict]:
+    """Reasons as [{"code": ..., <params>}] for the app to translate."""
+    return [r.as_dict() for r in evaluate_health(**kwargs)[1]]

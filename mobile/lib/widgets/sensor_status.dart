@@ -49,7 +49,12 @@ Color statusColor(BuildContext context, String status) {
 /// translated; other reasons still come from the server (English).
 String? statusReason(AppLocalizations t, Reading r) {
   if (r.healthStatus == 'stale') return t.noUpdateFor(r.ageMinutes);
-  return r.healthReason;
+  final texts = r.healthReasons
+      .map(t.healthReasonText)
+      .where((text) => text.isNotEmpty)
+      .toList();
+  if (texts.isNotEmpty) return texts.join('; ');
+  return r.healthReason; // older server: English text
 }
 
 /// Square AQI value badge with contrast-picked text.
@@ -96,7 +101,7 @@ class CategoryPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        reading.aqiCategory,
+        AppLocalizations.of(context).categoryName(reading.aqiCategory),
         style: TextStyle(
           color: textColorOn(fill),
           fontWeight: FontWeight.w600,

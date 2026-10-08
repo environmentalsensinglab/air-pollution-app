@@ -155,7 +155,7 @@ class _GraphsScreenState extends State<GraphsScreen> {
                   Padding(
                     padding: const EdgeInsetsDirectional.only(end: 6),
                     child: FilterChip(
-                      label: Text(p.key),
+                      label: Text(AppLocalizations.of(context).parameterLabel(p)),
                       selected: _parameters.contains(p),
                       onSelected: (sel) => setState(() {
                         sel ? _parameters.add(p) : _parameters.remove(p);
@@ -246,7 +246,8 @@ class _GraphsScreenState extends State<GraphsScreen> {
         lineInfo.add((color: color, name: name, p: p));
         final unit = unitOf(p);
         legend.add(_legendItem(
-            color, '$name · ${p.key}${unit.isEmpty ? '' : ' ($unit)'}'));
+            color,
+            '$name · ${t.parameterLabel(p)}${unit.isEmpty ? '' : ' ($unit)'}'));
       }
     }
     if (lines.isEmpty) return Center(child: Text(t.noData));
@@ -388,7 +389,8 @@ class _GraphsScreenState extends State<GraphsScreen> {
     final value = line.p == SensorParameter.aqi
         ? spot.y.round().toString()
         : spot.y.toStringAsFixed(1);
-    final text = '${line.name} · ${line.p.key}: $value${unit.isEmpty ? '' : ' $unit'}';
+    final text =
+        '${line.name} · ${AppLocalizations.of(context).parameterLabel(line.p)}: $value${unit.isEmpty ? '' : ' $unit'}';
     final base = TextStyle(color: scheme.onSurface, fontSize: 12);
     return LineTooltipItem(
       first ? '${formatDateTime(context, time)}\n' : '',

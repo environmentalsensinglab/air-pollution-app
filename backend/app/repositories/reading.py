@@ -12,6 +12,7 @@ from app.models.reading import Reading
 from app.schemas.reading import ReadingCreate
 from app.services.aggregation import BUCKETS
 from app.services.aqi import calculate_aqi_epa
+from app.services.sensor_health import evaluate_health
 
 
 # Pagination constants
@@ -29,6 +30,39 @@ HIDE_AFTER = timedelta(hours=24)
 def _aqi_of(pm2_5):
     """EPA AQI for a PM2.5 value, or None."""
     return None if pm2_5 is None else calculate_aqi_epa(pm2_5)[0]
+
+
+def _health_reasons(reading: Reading, status: str, stored_reason: Optional[str]) -> list:
+    """
+    Structured reasons for a non-ok status, for the app to translate. They are
+    re-derived from the stored channel values with the same rules the poller
+    used; if that disagrees with the stored status (rows from older rules), fall
+    back to the stored English text so nothing is lost.
+    """
+    if status == "ok":
+        return []
+    flags = reading.channel_flags
+    if flags == 1:
+        usable_pm, usable_count = reading.pm2_5_atm_b, reading.pm0_3_um_count_b
+    elif flags == 2:
+        usable_pm, usable_count = reading.pm2_5_atm_a, reading.pm0_3_um_count_a
+    else:
+        usable_pm, usable_count = reading.pm2_5, reading.pm0_3_um_count
+    derived, reasons = evaluate_health(
+        channel_a_status=reading.channel_a_status,
+        channel_b_status=reading.channel_b_status,
+        channel_disagreement=bool(reading.channel_disagreement),
+        channel_disagreement_percent=reading.channel_disagreement_percent,
+        confidence=reading.confidence,
+        last_seen=None,
+        polling_interval_seconds=POLLING_INTERVAL_SECONDS,
+        channel_flags=flags,
+        usable_pm2_5=usable_pm,
+        usable_count_0_3=usable_count,
+    )
+    if derived == status and reasons:
+        return [r.as_dict() for r in reasons]
+    return [{"code": "text", "text": stored_reason}] if stored_reason else []
 
 
 def serialize_reading(reading: Reading, *, check_age: bool = True) -> dict:
@@ -50,9 +84,14 @@ def serialize_reading(reading: Reading, *, check_age: bool = True) -> dict:
     health_status, health_reason = reading.health_status, reading.health_reason
     age = datetime.now(timezone.utc) - reading.timestamp
     # Stale only outranks "ok"/"degraded": offline and unreliable stay as they are.
+    reasons = None
     if check_age and age > STALE_AFTER and health_status not in ("offline", "unreliable"):
         health_status = "stale"
-        health_reason = f"No update for {int(age.total_seconds() // 60)} min"
+        minutes = int(age.total_seconds() // 60)
+        health_reason = f"No update for {minutes} min"
+        reasons = [{"code": "stale", "minutes": minutes}]
+    if reasons is None:
+        reasons = _health_reasons(reading, health_status, health_reason)
     return {
         "id": str(reading.id),
         "sensor_id": str(reading.sensor_id),
@@ -97,6 +136,7 @@ def serialize_reading(reading: Reading, *, check_age: bool = True) -> dict:
         "channel_flags": reading.channel_flags,
         "health_status": health_status,
         "health_reason": health_reason,
+        "health_reasons": reasons,
     }
 
 

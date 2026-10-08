@@ -51,6 +51,9 @@ class Reading {
   final String healthStatus;
   final String? healthReason;
 
+  /// Structured reasons ({code, ...params}) the app translates itself.
+  final List<Map<String, dynamic>> healthReasons;
+
   Reading({
     required this.id,
     required this.sensorId,
@@ -83,6 +86,7 @@ class Reading {
     this.confidence,
     this.healthStatus = 'ok',
     this.healthReason,
+    this.healthReasons = const [],
   });
 
   /// Read a numeric value from the first key present (handles both key styles).
@@ -127,6 +131,9 @@ class Reading {
       confidence: _num(json, ['confidence']),
       healthStatus: json['health_status'] as String? ?? 'ok',
       healthReason: json['health_reason'] as String?,
+      healthReasons: (json['health_reasons'] as List<dynamic>? ?? const [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList(),
     );
   }
 

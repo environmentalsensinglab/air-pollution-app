@@ -2,6 +2,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/core/utils/document_language.dart';
 import 'package:mobile/models/polling_box.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/models/reading.dart';
@@ -17,7 +18,9 @@ class LocaleProvider extends ChangeNotifier {
   /// browser language is Hebrew, else English.
   LocaleProvider(this._prefs, {required Locale deviceLocale})
       : _locale = Locale(_prefs.getString(_key) ??
-            (const {'he', 'iw'}.contains(deviceLocale.languageCode) ? 'he' : 'en'));
+            (const {'he', 'iw'}.contains(deviceLocale.languageCode) ? 'he' : 'en')) {
+    setDocumentLanguage(_locale.languageCode);
+  }
 
   static const _key = 'locale';
   final SharedPreferences _prefs;
@@ -28,6 +31,7 @@ class LocaleProvider extends ChangeNotifier {
     if (locale == _locale) return;
     _locale = locale;
     _prefs.setString(_key, locale.languageCode);
+    setDocumentLanguage(locale.languageCode);
     notifyListeners();
   }
 

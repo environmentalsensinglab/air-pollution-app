@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
+import 'package:mobile/core/utils/format.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/widgets/sensor_detail_sheet.dart';
 import 'package:mobile/widgets/sensor_status.dart';
@@ -120,15 +121,15 @@ class SensorListScreen extends StatelessWidget {
                           ),
                         const SizedBox(height: 6),
                         Text(
-                          'PM2.5 ${reading.pm25.toStringAsFixed(1)} µg/m³'
-                          '  ·  A ${reading.pm25A?.toStringAsFixed(1) ?? '-'}'
-                          ' / B ${reading.pm25B?.toStringAsFixed(1) ?? '-'}',
+                          ltr('PM2.5 ${reading.pm25.toStringAsFixed(1)} µg/m³'
+                              '  ·  A ${reading.pm25A?.toStringAsFixed(1) ?? '-'}'
+                              ' / B ${reading.pm25B?.toStringAsFixed(1) ?? '-'}'),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         if (weather.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
-                            child: Text(weather,
+                            child: Text(ltr(weather),
                                 style: Theme.of(context).textTheme.bodySmall),
                           ),
                       ],
