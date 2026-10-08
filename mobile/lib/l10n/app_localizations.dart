@@ -6,6 +6,7 @@
 // in its source form (per product decision) — only UI chrome is translated.
 
 import 'package:flutter/material.dart';
+import 'package:mobile/models/reading.dart';
 
 class AppLocalizations {
   final Locale locale;
@@ -40,6 +41,30 @@ class AppLocalizations {
       'temperature': 'Temperature',
       'humidity': 'Humidity',
       'tenMinAverage': '10-minute average',
+      'paramTemp': 'Temp',
+      'paramHumidity': 'Humidity',
+      'catGood': 'Good',
+      'catModerate': 'Moderate',
+      'catSensitive': 'Unhealthy for Sensitive Groups',
+      'catUnhealthy': 'Unhealthy',
+      'catVeryUnhealthy': 'Very Unhealthy',
+      'catHazardous': 'Hazardous',
+      'catUnknown': 'Unknown',
+      'rsNoData': 'No data from either channel',
+      'rsBothFlagged': 'Both channels flagged by PurpleAir',
+      'rsRemainingNearZero': 'The remaining channel reads near zero',
+      'rsRemainingNoParticles': 'The remaining channel counts no particles',
+      'rsChannelAMissing': 'Channel A is not reporting',
+      'rsChannelBMissing': 'Channel B is not reporting',
+      'rsChannelARange': 'Channel A is out of range',
+      'rsChannelBRange': 'Channel B is out of range',
+      'rsChannelsDisagree': 'Channels A and B disagree ({p}%)',
+      'rsLowConfidence': 'Low confidence ({c}%)',
+      'rsVeryLowConfidence': 'Very low confidence ({c}%)',
+      'rsReadsNearZero': 'reads near zero',
+      'colorSurface': 'Color surface',
+      'legendLabel': 'Color scale',
+      'epaCorrected': 'PM2.5 (EPA-corrected, diagnostic)',
       'area': 'Area',
       'pickSensor': 'Pick a sensor',
       'range6h': '6 h',
@@ -150,6 +175,30 @@ class AppLocalizations {
       'temperature': 'טמפרטורה',
       'humidity': 'לחות',
       'tenMinAverage': 'ממוצע 10 דקות',
+      'paramTemp': 'טמפ׳',
+      'paramHumidity': 'לחות',
+      'catGood': 'טוב',
+      'catModerate': 'בינוני',
+      'catSensitive': 'לא בריא לקבוצות רגישות',
+      'catUnhealthy': 'לא בריא',
+      'catVeryUnhealthy': 'לא בריא מאוד',
+      'catHazardous': 'מסוכן',
+      'catUnknown': 'לא ידוע',
+      'rsNoData': 'אין נתונים משני הערוצים',
+      'rsBothFlagged': 'PurpleAir סימן את שני הערוצים כפגומים',
+      'rsRemainingNearZero': 'הערוץ התקין מודד כמעט אפס',
+      'rsRemainingNoParticles': 'הערוץ התקין לא סופר חלקיקים',
+      'rsChannelAMissing': 'ערוץ A לא מדווח',
+      'rsChannelBMissing': 'ערוץ B לא מדווח',
+      'rsChannelARange': 'ערוץ A מחוץ לטווח',
+      'rsChannelBRange': 'ערוץ B מחוץ לטווח',
+      'rsChannelsDisagree': 'אי-התאמה בין ערוצים A ו-B ({p}%)',
+      'rsLowConfidence': 'רמת ביטחון נמוכה ({c}%)',
+      'rsVeryLowConfidence': 'רמת ביטחון נמוכה מאוד ({c}%)',
+      'rsReadsNearZero': 'מודד כמעט אפס',
+      'colorSurface': 'שכבת צבע',
+      'legendLabel': 'סולם צבעים',
+      'epaCorrected': 'PM2.5 (מתוקן EPA, לאבחון)',
       'area': 'אזור',
       'pickSensor': 'בחרו חיישן',
       'range6h': '6 ש׳',
@@ -262,6 +311,27 @@ class AppLocalizations {
   String get temperature => _t('temperature');
   String get humidity => _t('humidity');
   String get tenMinAverage => _t('tenMinAverage');
+  String get paramTemp => _t('paramTemp');
+  String get paramHumidity => _t('paramHumidity');
+  String get catGood => _t('catGood');
+  String get catModerate => _t('catModerate');
+  String get catSensitive => _t('catSensitive');
+  String get catUnhealthy => _t('catUnhealthy');
+  String get catVeryUnhealthy => _t('catVeryUnhealthy');
+  String get catHazardous => _t('catHazardous');
+  String get catUnknown => _t('catUnknown');
+  String get rsNoData => _t('rsNoData');
+  String get rsBothFlagged => _t('rsBothFlagged');
+  String get rsRemainingNearZero => _t('rsRemainingNearZero');
+  String get rsRemainingNoParticles => _t('rsRemainingNoParticles');
+  String get rsChannelAMissing => _t('rsChannelAMissing');
+  String get rsChannelBMissing => _t('rsChannelBMissing');
+  String get rsChannelARange => _t('rsChannelARange');
+  String get rsChannelBRange => _t('rsChannelBRange');
+  String get rsReadsNearZero => _t('rsReadsNearZero');
+  String get colorSurface => _t('colorSurface');
+  String get legendLabel => _t('legendLabel');
+  String get epaCorrected => _t('epaCorrected');
   String get area => _t('area');
   String get pickSensor => _t('pickSensor');
   String get range6h => _t('range6h');
@@ -362,14 +432,100 @@ class AppLocalizations {
     return locale.languageCode == 'he' ? 'אין עדכון כבר $text' : 'No update for $text';
   }
 
+  /// Label for a parameter: AQI, PM2.5 and PM10 are the same in both languages.
+  String parameterLabel(SensorParameter p) {
+    switch (p) {
+      case SensorParameter.aqi:
+        return 'AQI';
+      case SensorParameter.pm25:
+        return 'PM2.5';
+      case SensorParameter.pm10:
+        return 'PM10';
+      case SensorParameter.temperature:
+        return paramTemp;
+      case SensorParameter.humidity:
+        return paramHumidity;
+    }
+  }
+
+  /// AQI category name from the server's English name.
+  String categoryName(String english) {
+    switch (english.toLowerCase()) {
+      case 'good':
+        return catGood;
+      case 'moderate':
+        return catModerate;
+      case 'unhealthy for sensitive groups':
+        return catSensitive;
+      case 'unhealthy':
+        return catUnhealthy;
+      case 'very unhealthy':
+        return catVeryUnhealthy;
+      case 'hazardous':
+        return catHazardous;
+      default:
+        return catUnknown;
+    }
+  }
+
+  /// One health reason from the server ({code, ...params}) in this language.
+  /// Unknown codes fall back to the server's English text.
+  String healthReasonText(Map<String, dynamic> reason) {
+    final code = reason['code'];
+    String fill(String key, Map<String, Object?> params) {
+      var text = _t(key);
+      params.forEach((k, v) => text = text.replaceAll('{$k}', '$v'));
+      return text;
+    }
+
+    switch (code) {
+      case 'no_data':
+        return rsNoData;
+      case 'both_flagged':
+        return rsBothFlagged;
+      case 'remaining_near_zero':
+        return rsRemainingNearZero;
+      case 'remaining_no_particles':
+        return rsRemainingNoParticles;
+      case 'channel_a_missing':
+        return rsChannelAMissing;
+      case 'channel_b_missing':
+        return rsChannelBMissing;
+      case 'channel_a_range':
+        return rsChannelARange;
+      case 'channel_b_range':
+        return rsChannelBRange;
+      case 'channels_disagree':
+        return reason['percent'] == null
+            ? fill('rsChannelsDisagree', {}).replaceAll(' ({p}%)', '')
+            : fill('rsChannelsDisagree', {'p': reason['percent']});
+      case 'low_confidence':
+        return fill('rsLowConfidence', {'c': reason['confidence']});
+      case 'very_low_confidence':
+        return fill('rsVeryLowConfidence', {'c': reason['confidence']});
+      case 'reads_near_zero':
+        return rsReadsNearZero;
+      case 'text':
+        return '${reason['text']}';
+      default:
+        return '';
+    }
+  }
+
   /// "Updated 3 min ago" for a reading/refresh time.
   String updatedAgo(DateTime time) {
     final mins = DateTime.now().difference(time).inMinutes;
-    if (locale.languageCode == 'he') {
-      return mins < 1 ? 'עודכן כרגע' : 'עודכן לפני $mins דק׳';
-    }
-    return mins < 1 ? 'Updated just now' : 'Updated $mins min ago';
+    final he = locale.languageCode == 'he';
+    if (mins < 1) return he ? 'עודכן כרגע' : 'Updated just now';
+    if (mins < 60) return he ? 'עודכן לפני $mins דק׳' : 'Updated $mins min ago';
+    final hours = mins ~/ 60;
+    if (hours < 24) return he ? 'עודכן לפני $hours שע׳' : 'Updated $hours h ago';
+    final days = hours ~/ 24;
+    return he ? 'עודכן לפני $days ימים' : 'Updated $days d ago';
   }
+
+  /// All strings, for tests that check both languages are complete.
+  static Map<String, Map<String, String>> get debugValues => _values;
 }
 
 class _AppLocalizationsDelegate
@@ -387,3 +543,4 @@ class _AppLocalizationsDelegate
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
+

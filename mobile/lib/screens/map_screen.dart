@@ -70,7 +70,7 @@ class _MapScreenState extends State<MapScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            tooltip: 'Heatmap',
+            tooltip: t.colorSurface,
             icon: Icon(_showHeatmap ? Icons.layers : Icons.layers_clear),
             onPressed: () => setState(() => _showHeatmap = !_showHeatmap),
           ),
@@ -109,7 +109,7 @@ class _MapScreenState extends State<MapScreen> {
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: ChoiceChip(
-                  label: Text(p.key),
+                  label: Text(AppLocalizations.of(context).parameterLabel(p)),
                   selected: selected,
                   onSelected: (_) => mv.setParameter(p),
                 ),
@@ -655,7 +655,8 @@ class _MapLegend extends StatelessWidget {
     final spec = legendSpecFor(parameter);
     final scheme = Theme.of(context).colorScheme;
     return Semantics(
-      label: 'Legend: ${parameter.key}',
+      label:
+          '${AppLocalizations.of(context).legendLabel}: ${AppLocalizations.of(context).parameterLabel(parameter)}',
       child: Container(
         width: 230,
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),

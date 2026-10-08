@@ -3,6 +3,7 @@
 // show the same real detail view instead of one falling back to a SnackBar.
 
 import 'package:flutter/material.dart';
+import 'package:mobile/core/utils/format.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/widgets/sensor_status.dart';
@@ -49,36 +50,36 @@ void showSensorDetailSheet(BuildContext context, Sensor sensor) {
             // average (PurpleAir's default map averaging) sits beneath it.
             SensorDetailRow(
               'PM2.5',
-              _abAvg(reading.pm25A, reading.pm25B, reading.pm25, 'µg/m³'),
+              ltr(_abAvg(reading.pm25A, reading.pm25B, reading.pm25, 'µg/m³')),
             ),
             if (reading.pm25TenMin != null)
               SensorDetailRow(
                 t.tenMinAverage,
-                'AQI ${reading.aqi10Min ?? '-'} · PM2.5 ${reading.pm25TenMin!.toStringAsFixed(1)} µg/m³',
+                ltr('AQI ${reading.aqi10Min ?? '-'} · PM2.5 ${reading.pm25TenMin!.toStringAsFixed(1)} µg/m³'),
               ),
             if (reading.pm25Corrected != null)
               SensorDetailRow(
-                'PM2.5 (EPA-corrected)',
-                '${reading.pm25Corrected!.toStringAsFixed(1)} µg/m³ · diagnostic only',
+                t.epaCorrected,
+                ltr('${reading.pm25Corrected!.toStringAsFixed(1)} µg/m³'),
               ),
             SensorDetailRow(
               'PM10',
-              _abAvg(reading.pm10A, reading.pm10B, reading.pm10, 'µg/m³'),
+              ltr(_abAvg(reading.pm10A, reading.pm10B, reading.pm10, 'µg/m³')),
             ),
             // Temperature and humidity are estimated ambient values; the raw
             // sensor-housing readings are for researchers only.
             if (reading.temperatureCelsius != null)
               SensorDetailRow(
                 t.estTemperature,
-                '${reading.temperatureCelsius!.toStringAsFixed(1)} °C',
+                ltr('${reading.temperatureCelsius!.toStringAsFixed(1)} °C'),
               ),
             if (reading.humidity != null)
               SensorDetailRow(
                 t.relHumidity,
-                '${reading.humidity!.toStringAsFixed(0)} %',
+                ltr('${reading.humidity!.toStringAsFixed(0)} %'),
               ),
             SensorDetailRow(t.location,
-                '${sensor.latitude.toStringAsFixed(4)}°N, ${sensor.longitude.toStringAsFixed(4)}°E'),
+                ltr('${sensor.latitude.toStringAsFixed(4)}° N, ${sensor.longitude.toStringAsFixed(4)}° E')),
           ],
         ),
       );

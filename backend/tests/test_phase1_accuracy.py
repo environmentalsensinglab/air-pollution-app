@@ -155,3 +155,46 @@ def test_channel_disagreement_threshold_is_40_percent(poller):
         _member(**{"pm2.5_atm_a": 5.4, "pm2.5_atm_b": 3.0}), uuid.uuid4()).channel_disagreement
     assert not poller._parse_purpleair_response(
         _member(**{"pm2.5_atm_a": 5.0, "pm2.5_atm_b": 3.5}), uuid.uuid4()).channel_disagreement
+
+
+def _row(**kw):
+    base = dict(
+        id=uuid.uuid4(), sensor_id=uuid.uuid4(),
+        timestamp=datetime.now(timezone.utc) - timedelta(minutes=1),
+        pm2_5=5.0, pm2_5_10min=5.0, aqi_value=28,
+        channel_a_status="healthy", channel_b_status="healthy",
+        channel_disagreement=False, confidence=100.0, channel_flags=0,
+        health_status="ok",
+    )
+    base.update(kw)
+    return Reading(**base)
+
+
+def test_serialize_gives_translatable_reason_codes():
+    r = _row(health_status="degraded", health_reason="Channels A/B disagree (57%)",
+             channel_disagreement=True, channel_disagreement_percent=57.1, confidence=60.0)
+    data = serialize_reading(r)
+    assert {"code": "channels_disagree", "percent": 57} in data["health_reasons"]
+    assert {"code": "low_confidence", "confidence": 60} in data["health_reasons"]
+    assert data["health_reason"] == "Channels A/B disagree (57%)"  # English text kept
+
+
+def test_stale_reason_is_a_code_with_minutes():
+    data = serialize_reading(_row(timestamp=datetime.now(timezone.utc) - timedelta(minutes=40)))
+    assert data["health_status"] == "stale"
+    assert data["health_reasons"] == [{"code": "stale", "minutes": 40}]
+
+
+def test_unreliable_codes():
+    both = serialize_reading(_row(health_status="unreliable", health_reason="x", channel_flags=3))
+    assert both["health_reasons"] == [{"code": "both_flagged"}]
+    zero = serialize_reading(_row(
+        health_status="unreliable", health_reason="x", channel_flags=1,
+        pm2_5_atm_b=0.1, pm2_5=0.1))
+    assert zero["health_reasons"] == [{"code": "remaining_near_zero"}]
+
+
+def test_ok_has_no_reasons_and_unknown_history_falls_back_to_text():
+    assert serialize_reading(_row())["health_reasons"] == []
+    odd = serialize_reading(_row(health_status="degraded", health_reason="Legacy reason"))
+    assert odd["health_reasons"] == [{"code": "text", "text": "Legacy reason"}]
