@@ -101,11 +101,8 @@ def client(monkeypatch):
         def __init__(self, **kw):
             pass
 
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
+        async def aclose(self):
+            pass
 
         async def get(self, url, params=None):
             calls.append((url, params))
@@ -114,6 +111,7 @@ def client(monkeypatch):
     monkeypatch.setattr(map_api, "get_or_set", fake_get_or_set)
     monkeypatch.setattr(map_api.httpx, "AsyncClient", FakeClient)
     monkeypatch.setattr(map_api.settings, "maptiler_server_key", "test-key")
+    monkeypatch.setattr(map_api, "_http", None)
     app = FastAPI()
     app.include_router(map_api.router, prefix="/api/v1/map")
     c = TestClient(app)
@@ -174,3 +172,11 @@ def test_the_typed_text_is_never_logged(client, caplog):
 
 def test_unknown_language_is_rejected(client):
     assert client.get("/api/v1/map/search?q=Eilat&lang=fr").status_code == 422
+
+
+def test_one_connection_is_reused_between_lookups(client):
+    client.queue(FakeResponse(payload=FIXTURE["eilat_en"]), FakeResponse(payload=FIXTURE["herz_he"]))
+    client.get("/api/v1/map/search?q=Eilat")
+    first = map_api._http
+    client.get("/api/v1/map/search?q=Herzl")
+    assert map_api._http is first and first is not None

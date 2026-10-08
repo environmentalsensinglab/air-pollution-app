@@ -100,6 +100,7 @@ async def startup():
 async def shutdown():
     """Application shutdown cleanup"""
     print("[INFO] Application shutting down...")
+    await map_v1.close_http_client()
 
 
 # =============================================================================
