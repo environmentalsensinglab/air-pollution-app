@@ -151,6 +151,17 @@ class Settings(BaseSettings):
         description="Display name for sender"
     )
 
+    # === Place search (MapTiler Geocoding) ===
+    maptiler_server_key: str = Field(
+        default="",
+        description="MapTiler key used by the server for place search suggestions. "
+                    "Keep it separate from the web/app key used for map tiles and never ship it to clients."
+    )
+    search_countries: str = Field(
+        default="il",
+        description="Comma-separated ISO country codes place search is limited to"
+    )
+
     # === PurpleAir API Configuration ===
     purpleair_api_key: str = Field(
         default="your-purpleair-api-key-here",

@@ -1,0 +1,176 @@
+"""Place search: city-first ranking, tidy context, caching and error handling."""
+
+import json
+import logging
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import app.api.v1.map as map_api
+from app.services import geocoding
+
+FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "maptiler_search.json").read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------- ranking
+
+def test_the_city_comes_before_streets_with_the_same_name():
+    results = geocoding.parse_features(FIXTURE["eilat_en"])
+    assert results[0]["type"] == "city"
+    assert results[0]["name"] == "Eilat"
+    assert results[0]["context"] == ""  # only the country follows, which is dropped
+    # No other city outranks it, and the streets are told apart by the city they are in.
+    assert all(r["type"] != "city" for r in results[1:])
+    streets = [r for r in results if r["type"] == "street"]
+    assert streets and len({r["context"] for r in streets}) == len(streets)
+    assert "Tel-Aviv" in " ".join(r["context"] for r in streets)
+
+
+def test_hebrew_search_ranks_the_city_first_too():
+    results = geocoding.parse_features(FIXTURE["herz_he"])
+    assert results[0]["type"] == "city"
+    assert results[0]["name"] == "הרצליה"
+
+
+def test_cities_then_areas_then_other_then_streets():
+    payload = {"features": [
+        {"id": "1", "text": "Herzl", "place_name": "Herzl, Lod, Israel", "place_type": ["address"], "center": [34.9, 31.9]},
+        {"id": "2", "text": "Park", "place_name": "Park, Modiin, Israel", "place_type": ["poi"], "center": [35.0, 31.9]},
+        {"id": "3", "text": "Hay", "place_name": "Hay, Modiin, Israel", "place_type": ["neighbourhood"], "center": [35.0, 31.9]},
+        {"id": "4", "text": "Modiin", "place_name": "Modiin, Israel", "place_type": ["municipality"], "center": [35.0, 31.9]},
+    ]}
+    assert [r["type"] for r in geocoding.parse_features(payload)] == ["city", "area", "other", "street"]
+
+
+def test_context_drops_country_and_postal_codes():
+    assert geocoding._context("Herzl, 5242510 Ramat Gan, Israel", "Herzl") == "Ramat Gan"
+    assert geocoding._context("Eilat, Israel", "Eilat") == ""
+    assert geocoding._context("אילת, 6811834 תל־אביב–יפו, ישראל", "אילת") == "תל־אביב–יפו"
+
+
+def test_at_most_six_and_no_duplicates():
+    feats = [
+        {"id": str(i), "text": "Herzl", "place_name": f"Herzl, City{i % 8}, Israel",
+         "place_type": ["address"], "center": [34.9, 31.9]}
+        for i in range(30)
+    ]
+    out = geocoding.parse_features({"features": feats})
+    assert len(out) == geocoding.MAX_SUGGESTIONS
+    assert len({(s["name"], s["context"]) for s in out}) == len(out)
+
+
+def test_features_without_a_position_are_skipped():
+    assert geocoding.parse_features({"features": [{"text": "x", "place_name": "x", "place_type": ["address"]}]}) == []
+
+
+def test_nearby_map_centers_share_a_cache_entry():
+    a = geocoding.cache_key("Eilat ", "en", 31.9012, 35.0044)
+    b = geocoding.cache_key("eilat", "en", 31.9049, 35.0001)
+    assert a == b
+    assert a != geocoding.cache_key("eilat", "he", 31.9, 35.0)
+
+
+# ---------------------------------------------------------------- endpoint
+
+class FakeResponse:
+    def __init__(self, status=200, payload=None):
+        self.status_code = status
+        self._payload = payload or {}
+
+    def json(self):
+        return self._payload
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise httpx.HTTPStatusError("boom", request=None, response=None)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    store, calls, responses = {}, [], []
+
+    async def fake_get_or_set(key, factory, ttl=None):
+        if key not in store:
+            store[key] = await factory()
+        return store[key]
+
+    class FakeClient:
+        def __init__(self, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, params=None):
+            calls.append((url, params))
+            return responses.pop(0)
+
+    monkeypatch.setattr(map_api, "get_or_set", fake_get_or_set)
+    monkeypatch.setattr(map_api.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(map_api.settings, "maptiler_server_key", "test-key")
+    app = FastAPI()
+    app.include_router(map_api.router, prefix="/api/v1/map")
+    c = TestClient(app)
+    c.calls = calls
+    c.queue = lambda *items: responses.extend(items)
+    return c
+
+
+def test_endpoint_returns_ranked_suggestions_and_caches(client):
+    client.queue(FakeResponse(payload=FIXTURE["eilat_en"]))
+    r = client.get("/api/v1/map/search?q=Eilat&lang=en&near_lat=31.9&near_lon=35.0")
+    assert r.status_code == 200
+    body = r.json()
+    assert body[0]["name"] == "Eilat" and body[0]["type"] == "city"
+    assert len(body) <= 6
+    # Same search again: served from the cache, no second MapTiler call.
+    assert client.get("/api/v1/map/search?q=Eilat&lang=en&near_lat=31.9&near_lon=35.0").json() == body
+    assert len(client.calls) == 1
+    params = client.calls[0][1]
+    assert params["country"] == "il" and params["autocomplete"] == "true"
+    assert params["proximity"] == "35.00,31.90"
+
+
+def test_the_server_key_is_sent_but_never_returned(client):
+    client.queue(FakeResponse(payload=FIXTURE["eilat_en"]))
+    r = client.get("/api/v1/map/search?q=Eilat")
+    assert client.calls[0][1]["key"] == "test-key"
+    assert "test-key" not in r.text
+
+
+def test_too_short_a_query_returns_nothing_without_calling_the_provider(client):
+    assert client.get("/api/v1/map/search?q=E").json() == []
+    assert client.calls == []
+
+
+def test_missing_key_is_a_clear_503(client, monkeypatch):
+    monkeypatch.setattr(map_api.settings, "maptiler_server_key", "")
+    r = client.get("/api/v1/map/search?q=Eilat")
+    assert r.status_code == 503
+    assert "not configured" in r.json()["detail"]
+
+
+def test_a_rejected_key_is_a_502_not_a_leak(client):
+    client.queue(FakeResponse(status=403))
+    r = client.get("/api/v1/map/search?q=Eilat")
+    assert r.status_code == 502
+    assert "403" not in r.text and "test-key" not in r.text
+
+
+def test_the_typed_text_is_never_logged(client, caplog):
+    client.queue(FakeResponse(status=500))
+    with caplog.at_level(logging.DEBUG):
+        client.get("/api/v1/map/search?q=Secret%20Street%2012")
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("app")]
+    assert ours, "expected the failure to be logged"
+    assert not any("Secret" in m for m in ours)
+
+
+def test_unknown_language_is_rejected(client):
+    assert client.get("/api/v1/map/search?q=Eilat&lang=fr").status_code == 422

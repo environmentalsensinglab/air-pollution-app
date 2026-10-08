@@ -3,6 +3,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/utils/document_language.dart';
+import 'package:mobile/models/place_suggestion.dart';
 import 'package:mobile/models/polling_box.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/models/reading.dart';
@@ -120,8 +121,6 @@ class SearchedPin {
 enum SearchError { notFound, failed }
 
 class LocationSearchProvider extends ChangeNotifier {
-  final ApiClient _apiClient = ApiClient();
-
   LocationBounds? _currentLocation;
   String _searchQuery = '';
   bool _isSearching = false;
@@ -148,35 +147,36 @@ class LocationSearchProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Search for a location by name. [nearLat]/[nearLon] = current map center,
-  /// used to bias results toward what the user is viewing.
-  Future<void> searchLocation(String query,
-      {double? nearLat, double? nearLon}) async {
-    if (query.isEmpty) return;
-
-    _searchQuery = query;
+  /// The search box started asking the server for suggestions.
+  void beginSearch() {
     _isSearching = true;
     _searchError = null;
-    // Clear the previous result: otherwise a failed search left it in place
-    // and the map jumped back to the old place, labeled as the new search.
-    _currentLocation = null;
     notifyListeners();
+  }
 
-    try {
-      final loc = await _apiClient.searchLocation(
-        query,
-        nearLat: nearLat,
-        nearLon: nearLon,
-      );
-      _currentLocation = loc;
-      addPin(SearchedPin(loc.latitude, loc.longitude, loc.displayName));
-    } on ApiException catch (e) {
-      _searchError =
-          e.statusCode == 404 ? SearchError.notFound : SearchError.failed;
-    } catch (_) {
-      _searchError = SearchError.failed;
-    }
+  /// The suggestions arrived (or failed with [error]).
+  void endSearch({SearchError? error}) {
     _isSearching = false;
+    _searchError = error;
+    notifyListeners();
+  }
+
+  /// The user picked [place]: remember it, drop a pin on it.
+  void selectSuggestion(PlaceSuggestion place) {
+    _searchQuery = place.name;
+    _searchError = null;
+    _isSearching = false;
+    _currentLocation = LocationBounds(
+      query: place.name,
+      displayName: place.label,
+      latitude: place.lat,
+      longitude: place.lon,
+      // LocationBounds order: [south, north, west, east]
+      bounds: place.hasBounds
+          ? [place.south!, place.north!, place.west!, place.east!]
+          : null,
+    );
+    addPin(SearchedPin(place.lat, place.lon, place.label));
     notifyListeners();
   }
 

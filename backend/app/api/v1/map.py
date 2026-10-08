@@ -1,174 +1,104 @@
 """
-Map API endpoints - Location search and spatial queries
+Map API endpoints - place search suggestions and spatial queries
 
 Provides endpoints for:
-- Geographic location search (geocoding cities/streets via Nominatim)
+- Place search suggestions (cities first, then areas and streets) via MapTiler
 - Sensor queries within geographic bounds
-- Map viewport data for frontend visualization
 """
 
-import asyncio
-import time
-from typing import Optional
-from fastapi import APIRouter, Query, HTTPException
-from pydantic import BaseModel
-import httpx
 import logging
+from typing import List, Optional
+
+import httpx
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel
 
 from app.core.cache import get_or_set
-from app.repositories.sensor import SensorRepository
-from app.repositories.reading import ReadingRepository, serialize_reading
+from app.core.config import settings
 from app.core.database import AsyncSessionLocal
+from app.repositories.reading import ReadingRepository, serialize_reading
+from app.repositories.sensor import SensorRepository
+from app.services import geocoding
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["map"])
 
-# Nominatim's usage policy (https://operations.osmfoundation.org/policies/nominatim/):
-# identify the app in the User-Agent, max 1 request/second, cache results.
-# Breaking it gets the server's IP blocked.
-NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-NOMINATIM_USER_AGENT = "AirQualityMonitor/1.0 (+https://github.com/yuvalantman/air-pollution-app)"
-GEOCODE_CACHE_TTL = 24 * 3600
-_nominatim_lock = asyncio.Lock()
-_nominatim_last_call = 0.0
-
-
-async def _nominatim_search(params: dict) -> list:
-    """Call Nominatim, spacing calls >=1s apart (per API process)."""
-    global _nominatim_last_call
-    async with _nominatim_lock:
-        wait = 1.0 - (time.monotonic() - _nominatim_last_call)
-        if wait > 0:
-            await asyncio.sleep(wait)
-        try:
-            async with httpx.AsyncClient() as client:
-                response = await client.get(
-                    NOMINATIM_URL,
-                    params=params,
-                    timeout=10.0,
-                    headers={"User-Agent": NOMINATIM_USER_AGENT},
-                )
-                response.raise_for_status()
-                return response.json()
-        finally:
-            _nominatim_last_call = time.monotonic()
+MAPTILER_GEOCODING_URL = "https://api.maptiler.com/geocoding/{query}.json"
+SEARCH_CACHE_TTL = 24 * 3600
+MIN_QUERY_LENGTH = 2
 
 # ============================================================================
 # MODELS
 # ============================================================================
 
-class LocationBounds(BaseModel):
-    """Geographic bounds for a location"""
-    north: float = Query(..., description="Northern latitude", ge=-90, le=90)
-    south: float = Query(..., description="Southern latitude", ge=-90, le=90)
-    east: float = Query(..., description="Eastern longitude", ge=-180, le=180)
-    west: float = Query(..., description="Western longitude", ge=-180, le=180)
-
-
-class BoundsResponse(BaseModel):
-    """Response with geographic bounds for a location"""
-    query: str
-    display_name: str
+class PlaceSuggestion(BaseModel):
+    """One search suggestion."""
+    id: str
+    name: str
+    context: str
+    type: str  # city | area | street | other
     lat: float
     lon: float
-    # Bounding box: [min_lon, min_lat, max_lon, max_lat]
-    bounds: Optional[list] = None  # [west, south, east, north]
-
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "query": "New York",
-                "display_name": "New York, United States",
-                "lat": 40.7128,
-                "lon": -74.0060,
-                "bounds": [-74.2565, 40.4960, -73.7282, 40.9176]
-            }
-        }
+    bbox: Optional[List[float]] = None  # [west, south, east, north]
 
 
 # ============================================================================
 # ENDPOINTS
 # ============================================================================
 
-@router.get("/bounds", response_model=BoundsResponse, summary="Search location by name")
-async def search_location_bounds(
-    query: str = Query(..., description="City name, street address, or coordinates", min_length=1),
-    near_lat: Optional[float] = Query(None, description="Current map center latitude (biases results)"),
-    near_lon: Optional[float] = Query(None, description="Current map center longitude (biases results)"),
+@router.get("/search", response_model=List[PlaceSuggestion], summary="Place search suggestions")
+async def search_places(
+    q: str = Query(..., description="What the user has typed so far", max_length=100),
+    lang: str = Query("en", pattern="^(en|he)$", description="Language of the names"),
+    near_lat: Optional[float] = Query(None, ge=-90, le=90, description="Map center latitude (biases results)"),
+    near_lon: Optional[float] = Query(None, ge=-180, le=180, description="Map center longitude (biases results)"),
 ):
     """
-    Search for a location by name and get its geographic bounds.
+    Up to 6 place suggestions for the text typed so far.
 
-    Uses Nominatim geocoding (free, no API key required). Results are cached
-    for a day and calls are rate-limited per Nominatim's usage policy.
-
-    **Examples:**
-    - `query=New York` → NYC bounding box
-    - `query=Central Park, New York` → Central Park bounds
-    - `query=40.7128,-74.0060` → Manhattan center
-
-    **Returns:**
-    - Geographic bounding box that can be used to query sensors in that area
-    - Latitude/longitude of the location center point
+    Cities come first, then neighbourhoods and areas, then landmarks, then
+    streets and addresses, so "Eilat" offers the city before any street named
+    Eilat. Results are cached for a day.
     """
+    query = q.strip()
+    if len(query) < MIN_QUERY_LENGTH:
+        return []
+    if not settings.maptiler_server_key:
+        raise HTTPException(status_code=503, detail="Search is not configured on this server")
 
     params = {
-        "q": query,
-        "format": "json",
-        "limit": 1,
-        # Bias results toward Hebrew/English names so Hebrew street and
-        # city searches (e.g. "מודיעין") resolve and display correctly.
-        "accept-language": "he,en",
-        "countrycodes": "il",
+        "key": settings.maptiler_server_key,
+        "language": lang if lang == "he" else "en",
+        "autocomplete": "true",
+        "limit": 10,
+        "country": settings.search_countries,
     }
-    # Prefer results near where the user is currently looking. A small
-    # box (~0.3 deg) around the map center sharply improves street-name
-    # disambiguation; otherwise fall back to an Israel-wide viewbox.
     if near_lat is not None and near_lon is not None:
-        # Rounded so nearby map centers share one cache entry.
-        near_lat, near_lon = round(near_lat, 1), round(near_lon, 1)
-        params["viewbox"] = (
-            f"{near_lon - 0.3},{near_lat + 0.3},"
-            f"{near_lon + 0.3},{near_lat - 0.3}"
-        )
-    else:
-        params["viewbox"] = "34.2,33.4,35.9,29.4"
+        params["proximity"] = f"{near_lon:.2f},{near_lat:.2f}"
 
-    cache_key = f"geocode:{query.strip().lower()}:{params['viewbox']}"
+    async def lookup() -> list:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.get(
+                MAPTILER_GEOCODING_URL.format(query=query), params=params
+            )
+        if response.status_code in (401, 403):
+            # The key is wrong or restricted: a server problem, not the user's.
+            raise PermissionError(f"MapTiler rejected the search key ({response.status_code})")
+        response.raise_for_status()
+        return geocoding.parse_features(response.json())
 
-    async def lookup() -> dict:
-        results = await _nominatim_search(params)
-        # Cache misses too ({}), so repeated searches for an unknown place
-        # don't keep hitting Nominatim.
-        return results[0] if results else {}
-
+    key = geocoding.cache_key(query, lang, near_lat, near_lon)
     try:
-        location = await get_or_set(cache_key, lookup, ttl=GEOCODE_CACHE_TTL)
+        return await get_or_set(key, lookup, ttl=SEARCH_CACHE_TTL)
+    except PermissionError as e:
+        logger.error(str(e))
+        raise HTTPException(status_code=502, detail="Search is temporarily unavailable")
     except httpx.TimeoutException:
-        logger.error(f"Nominatim API timeout while searching for: {query}")
-        raise HTTPException(
-            status_code=503,
-            detail="Location service temporarily unavailable"
-        )
+        raise HTTPException(status_code=503, detail="Search is temporarily unavailable")
     except Exception as e:
-        logger.error(f"Error searching for location '{query}': {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="Error searching for location"
-        )
-
-    # Raised outside the try above — previously the catch-all turned this 404
-    # into a 500 "Error searching for location".
-    if not location:
-        raise HTTPException(status_code=404, detail=f"Location not found: {query}")
-
-    return BoundsResponse(
-        query=query,
-        display_name=location.get("display_name", query),
-        lat=float(location["lat"]),
-        lon=float(location["lon"]),
-        bounds=location.get("boundingbox"),  # [min_lat, max_lat, min_lon, max_lon]
-    )
+        # Never log the query text: it can be a person's address.
+        logger.error(f"Search failed: {type(e).__name__}")
+        raise HTTPException(status_code=502, detail="Search is temporarily unavailable")
 
 
 @router.get("/sensors-in-bounds", summary="Get sensors within geographic bounds")
