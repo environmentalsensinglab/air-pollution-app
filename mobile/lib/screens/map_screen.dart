@@ -129,6 +129,10 @@ class _MapScreenState extends State<MapScreen> {
   /// keystroke has started another one.
   int _searchSeq = 0;
 
+  /// Answers already received this session, so retyping or backspacing to a
+  /// text seen before shows suggestions instantly.
+  final Map<String, List<PlaceSuggestion>> _suggestCache = {};
+
   /// Suggestions for the text currently in the box (null = none loaded yet).
   List<PlaceSuggestion>? _loadedFor;
   String _loadedText = '';
@@ -144,6 +148,15 @@ class _MapScreenState extends State<MapScreen> {
       return const [];
     }
     final id = ++_searchSeq;
+    final lang = Localizations.localeOf(context).languageCode;
+    final cacheKey = '$lang|${query.toLowerCase()}';
+    final cached = _suggestCache[cacheKey];
+    if (cached != null) {
+      _loadedFor = cached;
+      _loadedText = query;
+      locationProvider.endSearch();
+      return cached;
+    }
     if (delay != null) await Future.delayed(delay);
     if (id != _searchSeq || !mounted) return const [];
 
@@ -152,7 +165,6 @@ class _MapScreenState extends State<MapScreen> {
     try {
       center = _mapController.camera.center;
     } catch (_) {}
-    final lang = Localizations.localeOf(context).languageCode;
     try {
       final results = await ApiClient().searchSuggestions(
         query,
@@ -160,6 +172,7 @@ class _MapScreenState extends State<MapScreen> {
         nearLat: center?.latitude,
         nearLon: center?.longitude,
       );
+      _suggestCache[cacheKey] = results;
       if (id != _searchSeq || !mounted) return const [];
       _loadedFor = results;
       _loadedText = query;
@@ -233,7 +246,7 @@ class _MapScreenState extends State<MapScreen> {
                   displayStringForOption: (s) => s.name,
                   optionsBuilder: (value) => _suggest(
                     value.text,
-                    delay: const Duration(milliseconds: 300),
+                    delay: const Duration(milliseconds: 150),
                   ),
                   onSelected: _goTo,
                   fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
@@ -379,6 +392,13 @@ class _MapScreenState extends State<MapScreen> {
             TileLayer(
               urlTemplate: AppConstants.mapTilerStreetsUrl,
               userAgentPackageName: 'com.modiin.airquality',
+              // MapTiler's regular raster tiles are 512 px images. Shown at
+              // the default 256 px they were shrunk to half size, which made
+              // street names tiny at every zoom level. At 512 px (one zoom
+              // level lower) they are drawn as designed, and the map needs a
+              // quarter of the tile requests.
+              tileSize: 512,
+              zoomOffset: -1,
               maxZoom: 19,
             ),
             // IDW interpolation surface for the selected parameter
