@@ -126,7 +126,7 @@ Uint8List rasterizeSurface({
   required SensorParameter parameter,
   required int width,
   required int height,
-  int featherPx = 10,
+  int featherPx = 24,
 }) {
   final out = Uint8List(width * height * 4);
   if (samples.isEmpty) return out;

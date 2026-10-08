@@ -45,14 +45,14 @@ const List<ColorStop> temperatureStops = [
   ColorStop(-10, Color(0xFF1B3A8A)),
   ColorStop(0, Color(0xFF2F6FDB)),
   ColorStop(10, Color(0xFF7FC4F2)),
-  ColorStop(20, Color(0xFF2FD05A)),
+  ColorStop(20, Color(0xFF22E05C)),
   ColorStop(30, Color(0xFFFFE600)),
   ColorStop(40, Color(0xFFD62020)),
 ];
 
 const List<ColorStop> humidityStops = [
   ColorStop(0, Color(0xFFFFE600)),
-  ColorStop(40, Color(0xFF3FB950)),
+  ColorStop(40, Color(0xFF36CC55)),
   ColorStop(80, Color(0xFF2F6FDB)),
 ];
 
