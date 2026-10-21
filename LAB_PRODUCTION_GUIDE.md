@@ -21,7 +21,7 @@ Every task is tagged with who does it:
 Sections:
 
 1. [The short version](#1-the-short-version)
-2. [Decisions and answers needed first](#2-decisions-and-answers-needed-first)
+2. [Decisions and answers needed first](#2-decisions-and-answers-needed-first) (names and domain: see 4.4)
 3. [Ownership rules](#3-ownership-rules)
 4. [Master list of accounts and memberships](#4-master-list-of-accounts-and-memberships)
 5. [Hosting and the database: where the app runs](#5-hosting-where-the-app-runs) (the database options are in 5.5)
@@ -62,6 +62,8 @@ Sections:
 
 **Rough cost** (section 13): from about **0 USD per month** if the university hosts everything, to about **45 to 60 USD per month** if the lab runs it independently on a cloud server with a paid map plan. Phone stores add **99 USD per year** (Apple, possibly waived for universities) and **25 USD once** (Google).
 
+**Decide early** (section 4.4): the product name, the permanent domain and the app ID. The domain and app ID are baked into the phone apps and are very hard to change later.
+
 **What can start this week** (section 14): the lab email, password manager, GitHub organization, the D-U-N-S request (it takes the longest) and the question to University IT about hosting and a domain.
 
 ---
@@ -88,6 +90,9 @@ Fill these in (or send them to the developer). Anything unknown stays a placehol
 | 14 | Who will be the long-term technical contact after the developer leaves? | LAB | |
 | 15 | Does the university require or offer a managed PostgreSQL database (version 15 or newer)? If not, the database stays on the server (recommended). | IT | |
 | 16 | Should the existing history (readings since mid-September 2026) be imported into production, or should production start empty? | LAB | |
+| 17 | What should the app be called, in English and in Hebrew? Does the university or lab have brand rules or a logo that must be used? (section 4.4) | LAB | |
+| 18 | Which domain or subdomain will be permanent? (it is baked into the phone apps) | LAB / IT | |
+| 19 | Which role email addresses can be created (contact, privacy, accessibility coordinator)? | IT / LAB | |
 
 ---
 
@@ -204,6 +209,51 @@ Priority: **1** = needed before launch, **2** = needed before launch but can wai
 - **A managed database or Kubernetes:** one server with Docker Compose is enough for this size. A managed database is an option later if the university requires it.
 - **A load balancer or CDN:** not needed. Caddy serves the web app and handles HTTPS.
 - **Paid certificates:** HTTPS certificates are automatic and free (Let's Encrypt, through Caddy).
+
+### 4.4 Names and identity: decide these early
+
+Names look small but several of them are **very hard to change later**: the app ID can never change once an app is uploaded, and a domain baked into published phone apps forces every user to update if it changes. Decide the first three below before anything is published.
+
+**What is set today (all are placeholders from development)**
+
+| Item | Current value | Problem |
+|---|---|---|
+| App name, English | "Air Quality Monitor" (short form "Air Quality") | Generic, probably fine, but nothing says who runs it |
+| App name, Hebrew | "ניטור איכות אוויר" (short "איכות אוויר") | Same |
+| Android and iOS app ID | `com.example.mobile` | A development placeholder. **It cannot be used for the stores.** |
+| Project and package name | `mobile`, description "A new Flutter project." | Internal only, cosmetic, tidied in the cleanup phase |
+| Map request identifier | `com.modiin.airquality` | Internal, will follow the final app ID |
+| Domain | none yet (the app runs on `localhost`) | Needed before launch |
+| Web page title, icon and install name | "Air Quality Monitor" with the green wind icon | Fine until the lab chooses its own branding |
+| Version | 1.0.0+1 | Raised on every store upload |
+
+**The identity decisions**
+
+| # | Decision | Where it shows | Can it change later? | Recommendation |
+|---|---|---|---|---|
+| 1 | **Product name** (English and Hebrew), plus a one-line description for the stores | Browser tab, phone home screen, store listing, About page, emails | Yes, but old links and reviews are tied to it | Descriptive and not tied to one city, since more cities are planned: for example "<Lab or university> Air Quality" or a short coined name. The stores limit the title to about 30 characters. Avoid "PurpleAir" or "Purple" in the name (their trademark) and anything that sounds like an official government monitoring station. Check the Israeli trademark register and both stores for a clash. |
+| 2 | **Domain or subdomain** | Everywhere: links, QR codes, emails, store listings, privacy policy | **Hard.** Phone apps contain the address, so changing it needs an app update, and the old address must keep redirecting for years | Pick the permanent name now. Best: a university subdomain such as `air.<lab>.<university>.ac.il` (free, trusted, nothing to renew). Keep it short, in plain English letters, easy to say aloud. Do not use a Hebrew-letter domain for the main address. |
+| 3 | **App ID** (reverse of a domain the university or lab controls, for example `il.ac.<university>.<lab>.airquality`) | Only inside the stores and the code | **Never**, after the first upload | Derive it from the domain in (2). One ID for Android and iOS. |
+| 4 | **Publisher name** | Under the app name in both stores | Rarely | The university's legal name, as in its D-U-N-S record. With a personal account it would be a person's name, which is why an organization account is recommended. |
+| 5 | **Email addresses**: sender of login codes, contact for questions, privacy contact, accessibility coordinator | Emails, privacy policy, accessibility statement, store listings | Yes | Role addresses on the university domain, not people: for example `airquality@...` (everything), optionally separate `privacy@...` and `accessibility@...` that forward to the same people. |
+| 6 | **Logo and icon** | App icon, browser tab, store listing, emails | Yes | The current icon was generated for development. Ask whether the university or lab has brand rules or a logo that must be used, and whether co-branding needs approval. Store icons must be 512 by 512 pixels with no transparency problems. |
+| 7 | **Data attribution wording** | About page, footer, store description | Yes | "Data from PurpleAir community sensors. Maps: MapTiler, OpenStreetMap contributors." (exact wording must follow the providers' terms) |
+| 8 | **Support and marketing web addresses** | Store listings | Yes | Both can be the same: the app's address plus `/privacy` and a contact page |
+| 9 | **Code names**: GitHub organization and repository, internal package names | Developer-facing only | Yes (GitHub redirects renames) | Rename the repository to something descriptive when it moves to the organization (section 7). The package names are tidied once the final product name is known. |
+| 10 | **Languages of the store listing** | Store pages | Yes | English and Hebrew, as in the app |
+
+**Address layout.** One domain serves everything: the web app at `https://<domain>/`, the data service at `https://<domain>/api/...`, and the privacy and accessibility pages inside the app. The login and admin screens are part of the same app (role-based), so there is no second address to name.
+
+**What is changed in the code once these are decided** [CLAUDE]: the app name in all the places above, the app ID in the Android and iOS projects, the web title and install name, the icon files, the sender name on emails, the About and attribution texts, and the server address and allowed hosts in the settings. It takes one coding session and one pull request, and it is easiest **before** the phone apps are built.
+
+**Checklist for the person deciding (usually the lab head with University IT):**
+
+- [ ] Product name chosen in English and Hebrew and checked against the stores and the trademark register
+- [ ] Domain or subdomain agreed with IT and pointing at the server
+- [ ] App ID agreed (derived from the domain)
+- [ ] Publisher name taken from the university's D-U-N-S record
+- [ ] Role email addresses created
+- [ ] Logo and brand rules received (or "use the generated icon for now")
 
 ---
 
@@ -731,7 +781,7 @@ All prices in USD unless marked EUR, before tax, **(verify)** before buying.
 1. [LAB] Shared lab mailbox and password manager.
 2. [LAB] GitHub organization with two owners and 2FA.
 3. [LEGAL] D-U-N-S request (the longest wait, up to about 6 weeks): ask the university first.
-4. [DEV] Send University IT the questions on hosting, a subdomain and email relay (section 2, questions 5 to 7).
+4. [DEV] Send University IT the questions on hosting, a subdomain and email relay (section 2, questions 5 to 7), and agree the product name, domain and app ID (section 4.4).
 5. [LAB] PurpleAir and MapTiler accounts in the lab's name.
 
 **Next 2 weeks**
