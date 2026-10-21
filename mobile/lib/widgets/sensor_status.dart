@@ -7,10 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:mobile/core/utils/color_scales.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/models/reading.dart';
+import 'package:mobile/models/sensor.dart';
 
 /// Fill color for a reading's AQI: the gradient color, or gray when inactive.
-Color aqiFillColor(Reading r) =>
-    r.isUnhealthy ? kInactiveGray : colorForParameter(SensorParameter.aqi, r.aqiValue.toDouble());
+Color aqiFillColor(Reading r) => r.isUnhealthy
+    ? kInactiveGray
+    : colorForParameter(SensorParameter.aqi, r.aqiValue.toDouble());
 
 /// Title for a health status in the current language.
 String statusTitle(AppLocalizations t, String status) {
@@ -131,7 +133,10 @@ class StatusBlock extends StatelessWidget {
           Text(
             statusTitle(t, reading.healthStatus),
             style: TextStyle(
-                color: color, fontWeight: FontWeight.w800, fontSize: 16),
+              color: color,
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
+            ),
           ),
           if (reason != null)
             Text(reason, style: Theme.of(context).textTheme.bodyMedium),
@@ -139,4 +144,40 @@ class StatusBlock extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a screen reader says for a sensor: name, the value being shown, the AQI
+/// category and, when something is wrong, the status and its reason.
+/// Example: "Elul 7, AQI 28, Good" or "Har Hazon 556, AQI 55, Moderate, Stale: No update for 31 min".
+String sensorSemanticLabel(
+  AppLocalizations t,
+  Sensor sensor,
+  Reading reading,
+  SensorParameter p,
+) {
+  final value = reading.valueFor(p);
+  final shown = value == null
+      ? '-'
+      : (p == SensorParameter.aqi
+            ? value.round().toString()
+            : value.toStringAsFixed(1));
+  final unit = switch (p) {
+    SensorParameter.pm25 || SensorParameter.pm10 => ' \u00B5g/m\u00B3',
+    SensorParameter.temperature => ' \u00B0C',
+    SensorParameter.humidity => ' %',
+    SensorParameter.aqi => '',
+  };
+  final parts = <String>[
+    sensor.name,
+    '${t.parameterLabel(p)} $shown$unit',
+    if (p == SensorParameter.aqi) t.categoryName(reading.aqiCategory),
+  ];
+  if (reading.healthStatus != 'ok') {
+    final reason = statusReason(t, reading);
+    parts.add(
+      statusTitle(t, reading.healthStatus) +
+          (reason != null ? ': $reason' : ''),
+    );
+  }
+  return parts.join(', ');
 }

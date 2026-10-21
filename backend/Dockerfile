@@ -20,4 +20,4 @@ EXPOSE 8000
 
 # Apply DB migrations, then serve. --proxy-headers: the API is expected to sit
 # behind an HTTPS reverse proxy / load balancer that terminates TLS.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips='*'"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips='*' --no-access-log"]

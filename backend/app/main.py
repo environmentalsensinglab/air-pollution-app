@@ -8,6 +8,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
 from app.core.database import engine, Base
+from app.core.access_log import AccessLogMiddleware
 from app.core.security_middleware import SecurityMiddleware, rate_limiter
 from app.api.v1 import sensors as sensors_v1
 from app.api.v1 import readings as readings_v1
@@ -73,6 +74,11 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
     expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"],
 )
+
+# 5. Access log (added last = outermost, so it sees every request). Replaces
+# uvicorn's own access log, which prints the full URL including what people
+# type into the search box. Logs the path only.
+app.add_middleware(AccessLogMiddleware)
 
 
 @app.on_event("startup")

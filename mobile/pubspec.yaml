@@ -55,9 +55,11 @@ dependencies:
   # Charts for the time-series graphs view
   fl_chart: ^0.69.0
 
-  # Image caching
-  cached_network_image: ^3.3.0
   shared_preferences: ^2.5.5
+
+  # Clean web addresses (/privacy instead of /#/privacy)
+  flutter_web_plugins:
+    sdk: flutter
 
 dev_dependencies:
   flutter_test:
@@ -92,6 +94,10 @@ flutter_launcher_icons:
 
 # The following section is specific to Flutter packages.
 flutter:
+
+  # License text of the bundled font, listed on the Licenses page.
+  assets:
+    - assets/fonts/OFL.txt
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

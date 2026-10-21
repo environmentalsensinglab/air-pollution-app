@@ -19,6 +19,7 @@ import 'package:mobile/models/polling_box.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/sensor.dart';
 import 'package:mobile/widgets/sensor_detail_sheet.dart';
+import 'package:mobile/widgets/sensor_status.dart';
 
 class MapScreen extends StatefulWidget {
   const MapScreen({Key? key}) : super(key: key);
@@ -177,7 +178,9 @@ class _MapScreenState extends State<MapScreen> {
       _loadedFor = results;
       _loadedText = query;
       locationProvider.endSearch(
-        error: results.isEmpty && query.length >= 3 ? SearchError.notFound : null,
+        error: results.isEmpty && query.length >= 3
+            ? SearchError.notFound
+            : null,
       );
       return results;
     } catch (_) {
@@ -262,7 +265,8 @@ class _MapScreenState extends State<MapScreen> {
                         suffixIcon: ValueListenableBuilder<TextEditingValue>(
                           valueListenable: controller,
                           builder: (context, value, _) {
-                            if (value.text.isEmpty) return const SizedBox.shrink();
+                            if (value.text.isEmpty)
+                              return const SizedBox.shrink();
                             return IconButton(
                               tooltip: t.clearAll,
                               icon: const Icon(Icons.clear),
@@ -270,7 +274,9 @@ class _MapScreenState extends State<MapScreen> {
                                 controller.clear();
                                 locationProvider.clearSearch();
                                 locationProvider.clearPins();
-                                context.read<SensorProvider>().fetchLatestReadings();
+                                context
+                                    .read<SensorProvider>()
+                                    .fetchLatestReadings();
                               },
                             );
                           },
@@ -279,19 +285,26 @@ class _MapScreenState extends State<MapScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         filled: true,
-                        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                        fillColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHighest,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
                       ),
                       onSubmitted: (text) {
                         // Picks the highlighted suggestion when the list is open.
                         onSubmitted();
-                        if (_loadedFor == null || _loadedFor!.isEmpty) _submit(text);
+                        if (_loadedFor == null || _loadedFor!.isEmpty)
+                          _submit(text);
                       },
                     );
                   },
                   optionsViewBuilder: (context, onSelected, options) {
                     final scheme = Theme.of(context).colorScheme;
-                    final highlighted = AutocompleteHighlightedOption.of(context);
+                    final highlighted = AutocompleteHighlightedOption.of(
+                      context,
+                    );
                     return Align(
                       alignment: AlignmentDirectional.topStart,
                       child: Material(
@@ -322,8 +335,9 @@ class _MapScreenState extends State<MapScreen> {
                                   selectedTileColor: scheme.secondaryContainer,
                                   leading: Icon(_iconFor(s.kind)),
                                   title: Text(s.name),
-                                  subtitle:
-                                      s.context.isEmpty ? null : Text(s.context),
+                                  subtitle: s.context.isEmpty
+                                      ? null
+                                      : Text(s.context),
                                   onTap: () => onSelected(s),
                                 ),
                               );
@@ -358,8 +372,9 @@ class _MapScreenState extends State<MapScreen> {
                         ? t.locationNotFound
                         : t.searchFailed,
                     style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                        fontSize: 12),
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
             ],
@@ -413,17 +428,22 @@ class _MapScreenState extends State<MapScreen> {
             Consumer<LocationSearchProvider>(
               builder: (context, loc, _) => MarkerLayer(
                 markers: loc.pins
-                    .map((p) => Marker(
-                          point: LatLng(p.lat, p.lon),
-                          width: 40,
-                          height: 40,
-                          alignment: Alignment.topCenter,
-                          child: Tooltip(
-                            message: p.label,
-                            child: const Icon(Icons.location_pin,
-                                color: Colors.indigo, size: 36),
+                    .map(
+                      (p) => Marker(
+                        point: LatLng(p.lat, p.lon),
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.topCenter,
+                        child: Tooltip(
+                          message: p.label,
+                          child: const Icon(
+                            Icons.location_pin,
+                            color: Colors.indigo,
+                            size: 36,
                           ),
-                        ))
+                        ),
+                      ),
+                    )
                     .toList(),
               ),
             ),
@@ -433,7 +453,9 @@ class _MapScreenState extends State<MapScreen> {
               markers: _markerOrder(sensors).map((sensor) {
                 final reading = sensor.latestReading!;
                 final status = reading.healthStatus;
-                final value = status == 'offline' ? null : reading.valueFor(param);
+                final value = status == 'offline'
+                    ? null
+                    : reading.valueFor(param);
                 // Stale, unreliable and offline sensors are gray: their number
                 // is not a current reading of the air.
                 final color = (value == null || reading.isUnhealthy)
@@ -442,18 +464,34 @@ class _MapScreenState extends State<MapScreen> {
                 final label = value == null
                     ? '-'
                     : (param == SensorParameter.aqi
-                        ? value.toInt().toString()
-                        : value.toStringAsFixed(0));
+                          ? value.toInt().toString()
+                          : value.toStringAsFixed(0));
                 return Marker(
                   point: LatLng(sensor.latitude, sensor.longitude),
                   width: 38,
                   height: 38,
-                  child: GestureDetector(
-                    onTap: () => showSensorDetailSheet(context, sensor),
-                    child: _SensorMarker(
-                      color: color,
-                      label: label,
-                      status: status,
+                  // A real button: reachable with Tab, opened with Enter or Space,
+                  // with a visible focus ring, and read out by screen readers.
+                  child: Semantics(
+                    button: true,
+                    label: sensorSemanticLabel(
+                      AppLocalizations.of(context),
+                      sensor,
+                      reading,
+                      param,
+                    ),
+                    hint: AppLocalizations.of(context).markerHint,
+                    excludeSemantics: true,
+                    child: InkResponse(
+                      customBorder: const CircleBorder(),
+                      containedInkWell: false,
+                      radius: 24,
+                      onTap: () => showSensorDetailSheet(context, sensor),
+                      child: _SensorMarker(
+                        color: color,
+                        label: label,
+                        status: status,
+                      ),
                     ),
                   ),
                 );
@@ -473,8 +511,10 @@ class _MapScreenState extends State<MapScreen> {
                 alignment: Alignment.topCenter,
                 child: Container(
                   margin: const EdgeInsets.all(8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.errorContainer,
                     borderRadius: BorderRadius.circular(8),
@@ -484,8 +524,9 @@ class _MapScreenState extends State<MapScreen> {
                         ? AppLocalizations.of(context).serverUnreachable
                         : AppLocalizations.of(context).offlineBanner,
                     style: TextStyle(
-                        color: Theme.of(context).colorScheme.onErrorContainer,
-                        fontSize: 12),
+                      color: Theme.of(context).colorScheme.onErrorContainer,
+                      fontSize: 12,
+                    ),
                   ),
                 ),
               ),
@@ -503,10 +544,11 @@ class _MapScreenState extends State<MapScreen> {
             RichAttributionWidget(
               alignment: AttributionAlignment.bottomLeft,
               attributions: [
-                TextSourceAttribution('MapTiler',
-                    onTap: () {}),
-                TextSourceAttribution('OpenStreetMap contributors',
-                    onTap: () {}),
+                TextSourceAttribution('MapTiler', onTap: () {}),
+                TextSourceAttribution(
+                  'OpenStreetMap contributors',
+                  onTap: () {},
+                ),
               ],
             ),
           ],
@@ -550,13 +592,23 @@ class _SensorMarker extends StatelessWidget {
     if (status == 'stale') {
       badge = Icon(Icons.schedule, size: 12, color: surface);
     } else if (status == 'unreliable') {
-      badge = Text('!',
-          style: TextStyle(
-              color: surface, fontSize: 11, fontWeight: FontWeight.w900));
+      badge = Text(
+        '!',
+        style: TextStyle(
+          color: surface,
+          fontSize: 11,
+          fontWeight: FontWeight.w900,
+        ),
+      );
     } else if (status == 'degraded') {
-      badge = Text('~',
-          style: TextStyle(
-              color: surface, fontSize: 12, fontWeight: FontWeight.w900));
+      badge = Text(
+        '~',
+        style: TextStyle(
+          color: surface,
+          fontSize: 12,
+          fontWeight: FontWeight.w900,
+        ),
+      );
     }
     return Stack(
       clipBehavior: Clip.none,
@@ -587,7 +639,10 @@ class _SensorMarker extends StatelessWidget {
               width: 16,
               height: 16,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: onSurface, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: onSurface,
+                shape: BoxShape.circle,
+              ),
               child: badge,
             ),
           ),
@@ -595,7 +650,6 @@ class _SensorMarker extends StatelessWidget {
     );
   }
 }
-
 
 // ---------------------------------------------------------------------------
 // Color surface. The surface is rasterized once per data change into a small
@@ -797,9 +851,14 @@ class _MapLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     final spec = legendSpecFor(parameter);
     final scheme = Theme.of(context).colorScheme;
+    final t = AppLocalizations.of(context);
+    final first = spec.labels.first.round().toString();
+    final last = spec.labels.last.round().toString();
     return Semantics(
       label:
-          '${AppLocalizations.of(context).legendLabel}: ${AppLocalizations.of(context).parameterLabel(parameter)}',
+          '${t.legendLabel}: ${t.parameterLabel(parameter)} '
+          '${t.legendRange(first, last)}${parameter.unit.isEmpty ? '' : ' ${parameter.unit}'}',
+      excludeSemantics: true,
       child: Container(
         width: 230,
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
@@ -832,14 +891,18 @@ class _MapLegend extends StatelessWidget {
                     children: [
                       for (int i = 0; i < spec.labels.length; i++)
                         Positioned(
-                          left: ((spec.positions[i] * c.maxWidth) - 12)
-                              .clamp(0.0, c.maxWidth - 24),
+                          left: ((spec.positions[i] * c.maxWidth) - 12).clamp(
+                            0.0,
+                            c.maxWidth - 24,
+                          ),
                           width: 24,
                           child: Text(
                             _fmt(spec.labels[i]),
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                                fontSize: 10, color: scheme.onSurface),
+                              fontSize: 10,
+                              color: scheme.onSurface,
+                            ),
                           ),
                         ),
                     ],

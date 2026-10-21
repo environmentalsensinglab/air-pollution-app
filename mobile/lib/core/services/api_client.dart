@@ -133,9 +133,10 @@ class ApiClient {
       'q': query,
       'lang': lang,
       if (nearLat != null && nearLon != null) ...{
-        // Rounded: the server shares cache entries between nearby centers.
-        'near_lat': nearLat.toStringAsFixed(2),
-        'near_lon': nearLon.toStringAsFixed(2),
+        // Rounded to about 10 km: enough to prefer nearby places, and it
+        // reveals little about exactly where someone is looking.
+        'near_lat': nearLat.toStringAsFixed(1),
+        'near_lon': nearLon.toStringAsFixed(1),
       },
     };
     try {
