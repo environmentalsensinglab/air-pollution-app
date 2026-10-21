@@ -155,7 +155,9 @@ class _GraphsScreenState extends State<GraphsScreen> {
                   Padding(
                     padding: const EdgeInsetsDirectional.only(end: 6),
                     child: FilterChip(
-                      label: Text(AppLocalizations.of(context).parameterLabel(p)),
+                      label: Text(
+                        AppLocalizations.of(context).parameterLabel(p),
+                      ),
                       selected: _parameters.contains(p),
                       onSelected: (sel) => setState(() {
                         sel ? _parameters.add(p) : _parameters.remove(p);
@@ -236,18 +238,23 @@ class _GraphsScreenState extends State<GraphsScreen> {
         if (spots.isEmpty) continue;
         final color = _palette[colorIdx % _palette.length];
         colorIdx++;
-        lines.add(LineChartBarData(
-          spots: spots,
-          isCurved: false,
-          color: color,
-          barWidth: 2,
-          dotData: FlDotData(show: spots.length < 40),
-        ));
+        lines.add(
+          LineChartBarData(
+            spots: spots,
+            isCurved: false,
+            color: color,
+            barWidth: 2,
+            dotData: FlDotData(show: spots.length < 40),
+          ),
+        );
         lineInfo.add((color: color, name: name, p: p));
         final unit = unitOf(p);
-        legend.add(_legendItem(
+        legend.add(
+          _legendItem(
             color,
-            '$name · ${t.parameterLabel(p)}${unit.isEmpty ? '' : ' ($unit)'}'));
+            '$name · ${t.parameterLabel(p)}${unit.isEmpty ? '' : ' ($unit)'}',
+          ),
+        );
       }
     }
     if (lines.isEmpty) return Center(child: Text(t.noData));
@@ -276,72 +283,88 @@ class _GraphsScreenState extends State<GraphsScreen> {
             // Charts always read left to right, even in Hebrew.
             child: Directionality(
               textDirection: TextDirection.ltr,
-              child: LineChart(
-                LineChartData(
-                  minX: 0,
-                  maxX: maxX,
-                  lineBarsData: lines,
-                  lineTouchData: LineTouchData(
-                    touchTooltipData: LineTouchTooltipData(
-                      maxContentWidth: 260,
-                      tooltipRoundedRadius: 4,
-                      tooltipPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
-                      fitInsideHorizontally: true,
-                      fitInsideVertically: true,
-                      tooltipBorder: BorderSide(color: scheme.outline),
-                      // Opaque surface with normal text color: readable in
-                      // light and dark themes.
-                      getTooltipColor: (_) => scheme.surfaceContainerHighest,
-                      getTooltipItems: (touched) {
-                        return [
-                          for (var i = 0; i < touched.length; i++)
-                            _tooltipItem(touched[i], lineInfo, i == 0,
-                                range.start, scheme),
-                        ];
-                      },
-                    ),
-                  ),
-                  titlesData: FlTitlesData(
-                    topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                    rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false)),
-                    leftTitles: AxisTitles(
-                      axisNameWidget: Text(
-                        _axisName(),
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      axisNameSize: 18,
-                      sideTitles:
-                          const SideTitles(showTitles: true, reservedSize: 40),
-                    ),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: multiDay ? 30 : 34,
-                        interval: step,
-                        getTitlesWidget: (value, meta) {
-                          final ts = range.start
-                              .add(Duration(minutes: value.round()))
-                              .toLocal();
-                          final label = step >= 1440
-                              ? formatDate(context, ts)
-                              : (spanMinutes > 24 * 60
-                                  ? '${formatDate(context, ts)}\n${formatTime(ts)}'
-                                  : formatTime(ts));
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(label,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 10)),
-                          );
+              child: Semantics(
+                label: AppLocalizations.of(context).chartHint,
+                child: LineChart(
+                  LineChartData(
+                    minX: 0,
+                    maxX: maxX,
+                    lineBarsData: lines,
+                    lineTouchData: LineTouchData(
+                      touchTooltipData: LineTouchTooltipData(
+                        maxContentWidth: 260,
+                        tooltipRoundedRadius: 4,
+                        tooltipPadding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        fitInsideHorizontally: true,
+                        fitInsideVertically: true,
+                        tooltipBorder: BorderSide(color: scheme.outline),
+                        // Opaque surface with normal text color: readable in
+                        // light and dark themes.
+                        getTooltipColor: (_) => scheme.surfaceContainerHighest,
+                        getTooltipItems: (touched) {
+                          return [
+                            for (var i = 0; i < touched.length; i++)
+                              _tooltipItem(
+                                touched[i],
+                                lineInfo,
+                                i == 0,
+                                range.start,
+                                scheme,
+                              ),
+                          ];
                         },
                       ),
                     ),
+                    titlesData: FlTitlesData(
+                      topTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false),
+                      ),
+                      rightTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: false),
+                      ),
+                      leftTitles: AxisTitles(
+                        axisNameWidget: Text(
+                          _axisName(),
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        axisNameSize: 18,
+                        sideTitles: const SideTitles(
+                          showTitles: true,
+                          reservedSize: 40,
+                        ),
+                      ),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: multiDay ? 30 : 34,
+                          interval: step,
+                          getTitlesWidget: (value, meta) {
+                            final ts = range.start
+                                .add(Duration(minutes: value.round()))
+                                .toLocal();
+                            final label = step >= 1440
+                                ? formatDate(context, ts)
+                                : (spanMinutes > 24 * 60
+                                      ? '${formatDate(context, ts)}\n${formatTime(ts)}'
+                                      : formatTime(ts));
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 10),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    gridData: const FlGridData(show: true),
+                    borderData: FlBorderData(show: true),
                   ),
-                  gridData: const FlGridData(show: true),
-                  borderData: FlBorderData(show: true),
                 ),
               ),
             ),
@@ -398,8 +421,9 @@ class _GraphsScreenState extends State<GraphsScreen> {
       textAlign: TextAlign.start,
       children: [
         TextSpan(
-            text: '● ',
-            style: TextStyle(color: line.color, fontSize: 14)),
+          text: '● ',
+          style: TextStyle(color: line.color, fontSize: 14),
+        ),
         TextSpan(text: text, style: base),
       ],
     );

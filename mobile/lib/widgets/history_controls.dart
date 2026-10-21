@@ -154,34 +154,42 @@ class HistoryControls extends StatelessWidget {
                 }
               },
             ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('${t.averaging}: ',
-                  style: Theme.of(context).textTheme.bodyMedium),
-              DropdownButton<Averaging>(
-                value: selection.averaging,
-                underline: const SizedBox.shrink(),
-                items: [
-                  for (final a in Averaging.values)
-                    DropdownMenuItem(
-                      value: a,
-                      enabled: averagingAllowed(a, span),
-                      child: Text(
-                        a == Averaging.auto
-                            ? '${t.avgAuto} (${_averagingLabel(t, defaultAveragingFor(span))})'
-                            : _averagingLabel(t, a),
-                        style: averagingAllowed(a, span)
-                            ? null
-                            : TextStyle(color: Theme.of(context).disabledColor),
+          // The averaging choice: label above the menu so that it can use the
+          // full width at large text sizes instead of overflowing a row.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(t.averaging,
+                    style: Theme.of(context).textTheme.labelMedium),
+                DropdownButton<Averaging>(
+                  value: selection.averaging,
+                  isExpanded: true,
+                  underline: const SizedBox.shrink(),
+                  items: [
+                    for (final a in Averaging.values)
+                      DropdownMenuItem(
+                        value: a,
+                        enabled: averagingAllowed(a, span),
+                        child: Text(
+                          a == Averaging.auto
+                              ? '${t.avgAuto} (${_averagingLabel(t, defaultAveragingFor(span))})'
+                              : _averagingLabel(t, a),
+                          overflow: TextOverflow.ellipsis,
+                          style: averagingAllowed(a, span)
+                              ? null
+                              : TextStyle(color: Theme.of(context).disabledColor),
+                        ),
                       ),
-                    ),
-                ],
-                onChanged: (a) {
-                  if (a != null) onChanged(selection.copyWith(averaging: a));
-                },
-              ),
-            ],
+                  ],
+                  onChanged: (a) {
+                    if (a != null) onChanged(selection.copyWith(averaging: a));
+                  },
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -180,3 +180,21 @@ def test_one_connection_is_reused_between_lookups(client):
     first = map_api._http
     client.get("/api/v1/map/search?q=Herzl")
     assert map_api._http is first and first is not None
+
+
+def test_access_log_never_contains_the_query_string(client, caplog):
+    import logging as _l
+    from app.core.access_log import AccessLogMiddleware
+    from fastapi import FastAPI as _F
+    app = _F()
+    app.add_middleware(AccessLogMiddleware)
+
+    @app.get("/api/v1/map/search")
+    async def search():
+        return []
+
+    with caplog.at_level(_l.INFO, logger="app.access"):
+        TestClient(app).get("/api/v1/map/search?q=Secret%20Street%2012&near_lat=31.9&near_lon=35.0")
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.access"]
+    assert lines == [lines[0]] and "/api/v1/map/search" in lines[0] and "-> 200" in lines[0]
+    assert "Secret" not in lines[0] and "near_lat" not in lines[0] and "?" not in lines[0]

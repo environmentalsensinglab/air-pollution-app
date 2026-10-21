@@ -41,6 +41,27 @@ class AppLocalizations {
       'temperature': 'Temperature',
       'humidity': 'Humidity',
       'tenMinAverage': '10-minute average',
+      'chartHint': 'Line chart. The same values are listed in the Table tab.',
+      'markerHint': 'Opens details',
+      'legendRange': 'from {a} to {b}',
+      'legalTitle': 'Legal and accessibility',
+      'privacyPolicy': 'Privacy policy',
+      'termsOfUse': 'Terms of use',
+      'accessibilityStatement': 'Accessibility statement',
+      'licensesTitle': 'Licenses and attribution',
+      'backToApp': 'Back to the app',
+      'lastUpdated': 'Last updated',
+      'openSourceLicenses': 'Open source licenses',
+      'licDataTitle': 'Air quality data',
+      'licData': 'Measurements come from public outdoor community sensors of PurpleAir (purpleair.com). Temperature and humidity are estimates of outdoor conditions calculated from the sensor readings.',
+      'licMapsTitle': 'Maps',
+      'licMaps': 'Map tiles by MapTiler (maptiler.com). Map data: (c) OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright).',
+      'licFontsTitle': 'Fonts',
+      'licFonts': 'Noto Sans Hebrew, copyright The Noto Project Authors, under the SIL Open Font License 1.1.',
+      'licIconsTitle': 'Icons',
+      'licIcons': 'Material Icons by Google, under the Apache License 2.0.',
+      'licCodeTitle': 'Software',
+      'licCode': 'Built with Flutter and open source packages, each under its own license. See the list below.',
       'paramTemp': 'Temp',
       'paramHumidity': 'Humidity',
       'catGood': 'Good',
@@ -175,6 +196,27 @@ class AppLocalizations {
       'temperature': 'טמפרטורה',
       'humidity': 'לחות',
       'tenMinAverage': 'ממוצע 10 דקות',
+      'chartHint': 'תרשים קווים. אותם ערכים מופיעים בלשונית הטבלה.',
+      'markerHint': 'פותח פרטים',
+      'legendRange': 'מ-{a} עד {b}',
+      'legalTitle': 'משפטי ונגישות',
+      'privacyPolicy': 'מדיניות פרטיות',
+      'termsOfUse': 'תנאי שימוש',
+      'accessibilityStatement': 'הצהרת נגישות',
+      'licensesTitle': 'רישיונות וייחוס',
+      'backToApp': 'חזרה לאפליקציה',
+      'lastUpdated': 'עודכן לאחרונה',
+      'openSourceLicenses': 'רישיונות קוד פתוח',
+      'licDataTitle': 'נתוני איכות אוויר',
+      'licData': 'המדידות מגיעות מחיישנים קהילתיים ציבוריים בחוץ של PurpleAir (purpleair.com). ערכי הטמפרטורה והלחות הם אומדנים של התנאים בחוץ, המחושבים ממדידות החיישן.',
+      'licMapsTitle': 'מפות',
+      'licMaps': 'אריחי מפה של MapTiler (maptiler.com). נתוני מפה: (c) תורמי OpenStreetMap, ברישיון Open Database License (openstreetmap.org/copyright).',
+      'licFontsTitle': 'גופנים',
+      'licFonts': 'Noto Sans Hebrew, זכויות יוצרים The Noto Project Authors, ברישיון SIL Open Font License 1.1.',
+      'licIconsTitle': 'סמלים',
+      'licIcons': 'Material Icons של Google, ברישיון Apache 2.0.',
+      'licCodeTitle': 'תוכנה',
+      'licCode': 'נבנה עם Flutter וחבילות קוד פתוח, כל אחת ברישיון שלה. ראו את הרשימה למטה.',
       'paramTemp': 'טמפ׳',
       'paramHumidity': 'לחות',
       'catGood': 'טוב',
@@ -311,6 +353,28 @@ class AppLocalizations {
   String get temperature => _t('temperature');
   String get humidity => _t('humidity');
   String get tenMinAverage => _t('tenMinAverage');
+  String get chartHint => _t('chartHint');
+  String get markerHint => _t('markerHint');
+  String legendRange(String a, String b) =>
+      _t('legendRange').replaceAll('{a}', a).replaceAll('{b}', b);
+  String get legalTitle => _t('legalTitle');
+  String get privacyPolicy => _t('privacyPolicy');
+  String get termsOfUse => _t('termsOfUse');
+  String get accessibilityStatement => _t('accessibilityStatement');
+  String get licensesTitle => _t('licensesTitle');
+  String get backToApp => _t('backToApp');
+  String get lastUpdated => _t('lastUpdated');
+  String get openSourceLicenses => _t('openSourceLicenses');
+  String get licDataTitle => _t('licDataTitle');
+  String get licData => _t('licData');
+  String get licMapsTitle => _t('licMapsTitle');
+  String get licMaps => _t('licMaps');
+  String get licFontsTitle => _t('licFontsTitle');
+  String get licFonts => _t('licFonts');
+  String get licIconsTitle => _t('licIconsTitle');
+  String get licIcons => _t('licIcons');
+  String get licCodeTitle => _t('licCodeTitle');
+  String get licCode => _t('licCode');
   String get paramTemp => _t('paramTemp');
   String get paramHumidity => _t('paramHumidity');
   String get catGood => _t('catGood');

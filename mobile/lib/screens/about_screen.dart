@@ -100,6 +100,21 @@ class AboutScreen extends StatelessWidget {
                 t.catVeryUnhealthy, '201-300', t.aqiVeryUnhealthyDesc, 250),
             _buildAqiIndicator(
                 t.catHazardous, '301+', t.aqiHazardousDesc, 320),
+            const SizedBox(height: 24),
+            _SectionHeader(t.legalTitle),
+            const SizedBox(height: 4),
+            for (final (title, route) in [
+              (t.privacyPolicy, '/privacy'),
+              (t.termsOfUse, '/terms'),
+              (t.accessibilityStatement, '/accessibility'),
+              (t.licensesTitle, '/licenses'),
+            ])
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(title),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).pushNamed(route),
+              ),
             const SizedBox(height: 32),
           ],
         ),

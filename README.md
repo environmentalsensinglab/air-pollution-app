@@ -82,7 +82,7 @@ Requirements: a Linux server with Docker, a domain whose DNS points at it, ports
 
 ```bash
 cp .env.prod.example .env.prod        # fill in every value (SITE_ADDRESS = your domain); never commit it
-cd mobile && flutter build web --release --dart-define=API_BASE_URL=https://your-domain.com && cd ..
+cd mobile && flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=https://your-domain.com && cd ..
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
@@ -116,7 +116,7 @@ Backend settings come from `backend/.env` (development) or `.env.prod` (producti
 | `MAPTILER_SERVER_KEY` | MapTiler key for place-search suggestions, used only by the server. Ideally a second key, separate from the web/app tile key; if your plan allows only one key, reuse the tile key. Without it, search shows an error |
 | `SEARCH_COUNTRIES` | Countries place search is limited to (default `il`) |
 
-Flutter build-time settings (`--dart-define`): `API_BASE_URL`, `MAPTILER_KEY`.
+Flutter build-time settings (`--dart-define`): `API_BASE_URL`, `MAPTILER_KEY`, and the organization details printed on the privacy policy, terms and accessibility statement: `ORG_NAME`, `CONTACT_EMAIL`, `POSTAL_ADDRESS`, `ACCESSIBILITY_COORDINATOR`, `ACCESSIBILITY_EMAIL`, `LEGAL_VENUE`. Until they are set those pages show marked placeholders. Build the web app with `--no-web-resources-cdn` so the rendering engine is served from your own server instead of Google's.
 
 ## Troubleshooting
 
