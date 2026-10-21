@@ -212,7 +212,7 @@ Priority: **1** = needed before launch, **2** = needed before launch but can wai
 ### 5.1 What the server must provide
 
 - Linux (Ubuntu Server 24.04 LTS recommended), a public IPv4 address, and ports **80** and **443** open to the internet, plus **22** (SSH) for administrators only.
-- **2 virtual CPUs, 4 GB RAM, 40 GB disk** is comfortable. 2 GB RAM runs it but leaves no room. The database grows by roughly 2 to 4 GB per year for 18 sensors, more with more areas.
+- **2 virtual CPUs, 4 GB RAM, 40 GB disk** is comfortable. 2 GB RAM runs it but leaves no room. The database stays under about 4 GB for 50 sensors with one year of data (measured, see 5.5).
 - Docker Engine with the Compose plugin.
 - Ability to keep it updated and to restore it from backup.
 
@@ -252,7 +252,20 @@ Outbound connections the server makes: PurpleAir (`api.purpleair.com`), MapTiler
 
 **What it is.** The app stores everything in one **PostgreSQL 15** database: sensors, every reading (about 18 sensors every 5 minutes), the monitored areas and, after Phase 7, user accounts and the audit log. The schema is created and upgraded automatically by the app's migrations when the API starts. A second small program, **Redis**, holds only temporary things (cache and job queue). Redis can be lost or reset at any time without losing data, so it needs no backup.
 
-**How big it gets.** Roughly 2 to 4 GB per year for 18 sensors (about 1.9 million readings per year with their indexes). More areas and sensors grow it in proportion. With the default 365-day retention it stays at a few gigabytes, so a 40 GB disk lasts for years.
+**How big it gets (measured on the real database in October 2026).** One stored reading takes about 720 bytes including its indexes. A sensor reports about 288 readings per day, so:
+
+| Monitored sensors | Readings per year | Database size with 365 days kept | Server disk that is comfortable |
+|---|---|---|---|
+| 18 (Modiin today) | about 1.9 million | about 1.4 GB | 40 GB |
+| 50 (two or three cities) | about 5.3 million | about 3.8 GB (allow 6 GB with overhead) | 40 GB |
+| 100 | about 10.5 million | about 7.6 GB (allow 12 GB) | 80 GB |
+| 200 | about 21 million | about 15 GB (allow 25 GB) | 80 to 160 GB |
+
+With retention fixed at one year, the size levels off after the first year, because old rows are deleted daily. Keeping two or three years of history simply multiplies the numbers. Tens of millions of rows with the existing indexes are routine for PostgreSQL: graphs and exports ask for one sensor and a time range, which the (sensor, time) index answers directly.
+
+**Is a container on the same server enough?** Yes, for 35 to 50 sensors and well beyond. The things that would make you reconsider are not size: they are (a) a university rule that requires a managed database, (b) hundreds of sensors with several years of history, (c) many researchers running large exports at the same moment, or (d) the lab wanting nobody to administer a database at all. None of these is expected for this project.
+
+**Who owns the database.** Today it is a Docker container on the developer's own computer, with its data in a Docker volume on that machine, so it exists nowhere else and belongs to no lab account. In production the database is part of the lab's server: whoever owns the server account owns the database, and the data is protected by the nightly off-server backups the lab owns. Ownership therefore moves in two steps: the lab creates the server and backup accounts (section 4), then the developer imports the existing history into it (section 6.8) and deletes the local copy once the lab confirms. The database user and password live only in the lab's vault. Also check the PurpleAir terms of use for storing and showing their data and for required attribution; accepting those terms under the lab's own PurpleAir account (item G) makes the lab, not a person, the licensee.
 
 **Option A: PostgreSQL in a container on the same server (recommended to start)**
 
