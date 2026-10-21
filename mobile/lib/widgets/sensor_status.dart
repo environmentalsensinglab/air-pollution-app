@@ -82,6 +82,7 @@ class AqiBadge extends StatelessWidget {
           color: textColorOn(fill),
           fontWeight: FontWeight.bold,
           fontSize: size * 0.38,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );

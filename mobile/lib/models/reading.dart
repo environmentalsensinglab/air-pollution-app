@@ -183,26 +183,6 @@ class Reading {
     }
   }
 
-  // Get AQI emoji for UI
-  String getAqiEmoji() {
-    switch (aqiCategory.toLowerCase()) {
-      case 'good':
-        return '🟢';
-      case 'moderate':
-        return '🟡';
-      case 'unhealthy for sensitive groups':
-        return '🟠';
-      case 'unhealthy':
-        return '🔴';
-      case 'very unhealthy':
-        return '🟣';
-      case 'hazardous':
-        return '⚫';
-      default:
-        return '⚪';
-    }
-  }
-
   @override
   String toString() =>
       'Reading(sensorId: $sensorId, pm2.5: $pm25, aqi: $aqiValue ($aqiCategory))';

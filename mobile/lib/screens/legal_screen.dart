@@ -194,8 +194,8 @@ class LicensesScreen extends StatelessWidget {
 Future<void> registerBundledLicenses(Future<String> Function(String) load) async {
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(
-      ['Noto Sans Hebrew'],
-      await load('assets/fonts/OFL.txt'),
+      ['Rubik'],
+      await load('assets/fonts/rubik/OFL.txt'),
     );
   });
 }

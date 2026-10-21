@@ -35,10 +35,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
-
   # HTTP client for API calls
   http: ^1.1.0
 
@@ -97,21 +93,22 @@ flutter:
 
   # License text of the bundled font, listed on the Licenses page.
   assets:
-    - assets/fonts/OFL.txt
+    - assets/fonts/rubik/OFL.txt
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
 
-  # Bundled Hebrew font (SIL OFL, see assets/fonts/OFL.txt). Without it the
-  # web build fetches one from Google's CDN on first use, showing boxes
-  # instead of Hebrew until it arrives (or forever if Google is blocked).
+  # Bundled typeface (SIL OFL, see assets/fonts/rubik/OFL.txt): Rubik covers
+  # Latin and Hebrew, so nothing is fetched from a font CDN.
   fonts:
-    - family: NotoSansHebrew
+    - family: Rubik
       fonts:
-        - asset: assets/fonts/NotoSansHebrew-Regular.ttf
-        - asset: assets/fonts/NotoSansHebrew-Bold.ttf
+        - asset: assets/fonts/rubik/Rubik-Regular.ttf
+        - asset: assets/fonts/rubik/Rubik-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/rubik/Rubik-Bold.ttf
           weight: 700
 
   # To add assets to your application, add an assets section, like this:

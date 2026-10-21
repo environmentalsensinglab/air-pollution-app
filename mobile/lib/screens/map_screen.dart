@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:mobile/core/config/constants.dart';
 import 'package:mobile/core/services/api_client.dart';
 import 'package:mobile/core/providers/app_state.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/utils/color_scales.dart';
 import 'package:mobile/core/utils/surface.dart';
 import 'package:mobile/l10n/app_localizations.dart';
@@ -71,8 +72,6 @@ class _MapScreenState extends State<MapScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(t.mapTitle),
-        centerTitle: true,
-        elevation: 0,
         actions: [
           IconButton(
             tooltip: t.colorSurface,
@@ -281,13 +280,6 @@ class _MapScreenState extends State<MapScreen> {
                             );
                           },
                         ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        filled: true,
-                        fillColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerHighest,
                         contentPadding: const EdgeInsets.symmetric(
                           vertical: 12,
                         ),
@@ -405,7 +397,9 @@ class _MapScreenState extends State<MapScreen> {
           ),
           children: [
             TileLayer(
-              urlTemplate: AppConstants.mapTilerStreetsUrl,
+              urlTemplate: Theme.of(context).brightness == Brightness.dark
+                  ? AppConstants.mapTilerDarkUrl
+                  : AppConstants.mapTilerStreetsUrl,
               userAgentPackageName: 'com.modiin.airquality',
               // MapTiler's regular raster tiles are 512 px images. Shown at
               // the default 256 px they were shrunk to half size, which made
@@ -499,9 +493,9 @@ class _MapScreenState extends State<MapScreen> {
             ),
 
             if (sensorProvider.isLoading)
-              const ColoredBox(
-                color: Colors.black12,
-                child: Center(child: CircularProgressIndicator()),
+              const Align(
+                alignment: Alignment.topCenter,
+                child: LinearProgressIndicator(minHeight: 3),
               ),
 
             // Refresh failed: say so instead of silently showing old values
@@ -517,7 +511,7 @@ class _MapScreenState extends State<MapScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: kBorderRadius,
                   ),
                   child: Text(
                     sensorProvider.sensors.isEmpty
@@ -618,7 +612,12 @@ class _SensorMarker extends StatelessWidget {
             color: color,
             shape: BoxShape.circle,
             // Thin outline in the text color keeps the marker legible on any map tile.
-            border: Border.all(color: surface, width: 2),
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0x80FFFFFF)
+                  : surface,
+              width: Theme.of(context).brightness == Brightness.dark ? 1.0 : 2.0,
+            ),
           ),
           child: Center(
             child: Text(
@@ -627,6 +626,7 @@ class _SensorMarker extends StatelessWidget {
                 color: textColor,
                 fontWeight: FontWeight.bold,
                 fontSize: 12,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -864,7 +864,7 @@ class _MapLegend extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(10, 6, 10, 4),
         decoration: BoxDecoration(
           color: scheme.surface.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: kBorderRadius,
           border: Border.all(color: scheme.outlineVariant),
         ),
         child: Column(

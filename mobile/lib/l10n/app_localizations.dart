@@ -57,7 +57,7 @@ class AppLocalizations {
       'licMapsTitle': 'Maps',
       'licMaps': 'Map tiles by MapTiler (maptiler.com). Map data: (c) OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright).',
       'licFontsTitle': 'Fonts',
-      'licFonts': 'Noto Sans Hebrew, copyright The Noto Project Authors, under the SIL Open Font License 1.1.',
+      'licFonts': 'Rubik, copyright The Rubik Project Authors, under the SIL Open Font License 1.1.',
       'licIconsTitle': 'Icons',
       'licIcons': 'Material Icons by Google, under the Apache License 2.0.',
       'licCodeTitle': 'Software',
@@ -144,36 +144,30 @@ class AppLocalizations {
       'aboutBody':
           'This app displays real-time air quality data from PurpleAir sensors. It shows PM2.5 levels, AQI values, and other environmental metrics for monitoring air quality in your area.',
       'aboutSectionFeatures': 'Features',
-      'featureSearchTitle': '🗺️ Location Search',
+      'featureSearchTitle': 'Location Search',
       'featureSearchDesc': 'Search by city or address name',
-      'featureRealtimeTitle': '📊 Real-time Data',
+      'featureRealtimeTitle': 'Real-time Data',
       'featureRealtimeDesc': 'Live updates every 5 minutes',
-      'featureColorTitle': '🎨 AQI Color Coding',
+      'featureColorTitle': 'AQI Color Coding',
       'featureColorDesc': 'Easy visual air quality assessment',
-      'featureSensorsTitle': '📍 Sensor Locations',
+      'featureSensorsTitle': 'Sensor Locations',
       'featureSensorsDesc': 'Map view of nearby sensors',
-      'featureHistoryTitle': '📈 Historical Data',
+      'featureHistoryTitle': 'Historical Data',
       'featureHistoryDesc': 'Track air quality trends',
       'aboutSectionDataSource': 'Data Source',
       'dataSourceTitle': 'Powered by PurpleAir',
       'dataSourceBody':
           'Real-time air quality data collected from a global network of PurpleAir sensors.',
       'aboutSectionAqiScale': 'AQI Scale',
-      'aqiGoodLabel': '🟢 Good',
       'aqiGoodDesc': 'Air quality is satisfactory',
-      'aqiModerateLabel': '🟡 Moderate',
       'aqiModerateDesc': 'Air quality is acceptable',
-      'aqiSensitiveLabel': '🟠 Unhealthy for Sensitive Groups',
       'aqiSensitiveDesc':
           'Members of sensitive groups may experience health effects',
-      'aqiUnhealthyLabel': '🔴 Unhealthy',
       'aqiUnhealthyDesc': 'Everyone may begin to experience health effects',
-      'aqiVeryUnhealthyLabel': '🟣 Very Unhealthy',
       'aqiVeryUnhealthyDesc': 'Health warning of emergency conditions',
-      'aqiHazardousLabel': '⚫ Hazardous',
       'aqiHazardousDesc':
           'Health alert: The entire population is more likely to be affected',
-      'offlineBanner': "Can't reach the server — showing the last data received",
+      'offlineBanner': "Can't reach the server. Showing the last data received.",
       'locationNotFound': 'Location not found. Try another search.',
       'serverUnreachable': "Can't reach the server. Retrying automatically…",
       'searchFailed': 'Search failed. Check your connection and try again.',
@@ -212,7 +206,7 @@ class AppLocalizations {
       'licMapsTitle': 'מפות',
       'licMaps': 'אריחי מפה של MapTiler (maptiler.com). נתוני מפה: (c) תורמי OpenStreetMap, ברישיון Open Database License (openstreetmap.org/copyright).',
       'licFontsTitle': 'גופנים',
-      'licFonts': 'Noto Sans Hebrew, זכויות יוצרים The Noto Project Authors, ברישיון SIL Open Font License 1.1.',
+      'licFonts': 'Rubik, זכויות יוצרים The Rubik Project Authors, ברישיון SIL Open Font License 1.1.',
       'licIconsTitle': 'סמלים',
       'licIcons': 'Material Icons של Google, ברישיון Apache 2.0.',
       'licCodeTitle': 'תוכנה',
@@ -299,34 +293,28 @@ class AppLocalizations {
       'aboutBody':
           'אפליקציה זו מציגה נתוני איכות אוויר בזמן אמת מחיישני PurpleAir. היא מציגה רמות PM2.5, ערכי מדד איכות אוויר (AQI) ומדדים סביבתיים נוספים לניטור איכות האוויר באזורכם.',
       'aboutSectionFeatures': 'תכונות',
-      'featureSearchTitle': '🗺️ חיפוש מיקום',
+      'featureSearchTitle': 'חיפוש מיקום',
       'featureSearchDesc': 'חיפוש לפי שם עיר או כתובת',
-      'featureRealtimeTitle': '📊 נתונים בזמן אמת',
+      'featureRealtimeTitle': 'נתונים בזמן אמת',
       'featureRealtimeDesc': 'עדכונים חיים כל 5 דקות',
-      'featureColorTitle': '🎨 קידוד צבעים לפי AQI',
+      'featureColorTitle': 'קידוד צבעים לפי AQI',
       'featureColorDesc': 'הערכת איכות אוויר ויזואלית ונוחה',
-      'featureSensorsTitle': '📍 מיקומי חיישנים',
+      'featureSensorsTitle': 'מיקומי חיישנים',
       'featureSensorsDesc': 'תצוגת מפה של חיישנים סמוכים',
-      'featureHistoryTitle': '📈 נתונים היסטוריים',
+      'featureHistoryTitle': 'נתונים היסטוריים',
       'featureHistoryDesc': 'מעקב אחר מגמות איכות האוויר',
       'aboutSectionDataSource': 'מקור הנתונים',
       'dataSourceTitle': 'מופעל על ידי PurpleAir',
       'dataSourceBody':
           'נתוני איכות אוויר בזמן אמת הנאספים מרשת עולמית של חיישני PurpleAir.',
       'aboutSectionAqiScale': 'סולם מדד איכות האוויר',
-      'aqiGoodLabel': '🟢 טוב',
       'aqiGoodDesc': 'איכות האוויר משביעת רצון',
-      'aqiModerateLabel': '🟡 בינוני',
       'aqiModerateDesc': 'איכות האוויר מקובלת',
-      'aqiSensitiveLabel': '🟠 לא בריא לקבוצות רגישות',
       'aqiSensitiveDesc': 'חברי קבוצות רגישות עלולים לחוות השפעות בריאותיות',
-      'aqiUnhealthyLabel': '🔴 לא בריא',
       'aqiUnhealthyDesc': 'כולם עלולים להתחיל לחוות השפעות בריאותיות',
-      'aqiVeryUnhealthyLabel': '🟣 לא בריא מאוד',
       'aqiVeryUnhealthyDesc': 'אזהרת בריאות למצב חירום',
-      'aqiHazardousLabel': '⚫ מסוכן',
       'aqiHazardousDesc': 'התרעת בריאות: כלל האוכלוסייה עלול להיפגע',
-      'offlineBanner': 'אין חיבור לשרת — מוצגים הנתונים האחרונים שהתקבלו',
+      'offlineBanner': 'אין חיבור לשרת. מוצגים הנתונים האחרונים שהתקבלו.',
       'locationNotFound': 'המיקום לא נמצא. נסו חיפוש אחר.',
       'serverUnreachable': 'אין חיבור לשרת. מנסה שוב אוטומטית…',
       'searchFailed': 'החיפוש נכשל. בדקו את החיבור ונסו שוב.',
@@ -467,17 +455,11 @@ class AppLocalizations {
   String get dataSourceTitle => _t('dataSourceTitle');
   String get dataSourceBody => _t('dataSourceBody');
   String get aboutSectionAqiScale => _t('aboutSectionAqiScale');
-  String get aqiGoodLabel => _t('aqiGoodLabel');
   String get aqiGoodDesc => _t('aqiGoodDesc');
-  String get aqiModerateLabel => _t('aqiModerateLabel');
   String get aqiModerateDesc => _t('aqiModerateDesc');
-  String get aqiSensitiveLabel => _t('aqiSensitiveLabel');
   String get aqiSensitiveDesc => _t('aqiSensitiveDesc');
-  String get aqiUnhealthyLabel => _t('aqiUnhealthyLabel');
   String get aqiUnhealthyDesc => _t('aqiUnhealthyDesc');
-  String get aqiVeryUnhealthyLabel => _t('aqiVeryUnhealthyLabel');
   String get aqiVeryUnhealthyDesc => _t('aqiVeryUnhealthyDesc');
-  String get aqiHazardousLabel => _t('aqiHazardousLabel');
   String get aqiHazardousDesc => _t('aqiHazardousDesc');
   String get offlineBanner => _t('offlineBanner');
   String get locationNotFound => _t('locationNotFound');

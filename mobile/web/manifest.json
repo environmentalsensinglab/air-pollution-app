@@ -3,7 +3,7 @@
     "short_name": "Air Quality",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#12805C",
+    "background_color": "#F5F2EA",
     "theme_color": "#12805C",
     "description": "Real-time air quality map from community PurpleAir sensors.",
     "orientation": "portrait-primary",

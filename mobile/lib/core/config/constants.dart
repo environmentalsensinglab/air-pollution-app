@@ -47,6 +47,9 @@ class AppConstants {
   );
   static const String mapTilerStreetsUrl =
       'https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=$mapTilerApiKey';
+  // Dark map style, used when the app is in dark mode.
+  static const String mapTilerDarkUrl =
+      'https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=$mapTilerApiKey';
   // Not wired in yet — swap mapTilerStreetsUrl for one of these (or add a
   // style picker) when satellite/outdoor views are wanted.
   static const String mapTilerSatelliteUrl =
