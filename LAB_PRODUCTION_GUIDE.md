@@ -24,7 +24,7 @@ Sections:
 2. [Decisions and answers needed first](#2-decisions-and-answers-needed-first)
 3. [Ownership rules](#3-ownership-rules)
 4. [Master list of accounts and memberships](#4-master-list-of-accounts-and-memberships)
-5. [Hosting: where the app runs](#5-hosting-where-the-app-runs)
+5. [Hosting and the database: where the app runs](#5-hosting-where-the-app-runs) (the database options are in 5.5)
 6. [Setting up the server, step by step](#6-setting-up-the-server-step-by-step)
 7. [Moving the code to the lab (GitHub)](#7-moving-the-code-to-the-lab-github)
 8. [Shipping updates: the release process](#8-shipping-updates-the-release-process)
@@ -47,7 +47,7 @@ Sections:
 
 - A **web app** (Flutter) that anyone can open in a browser, and optional **iPhone and Android apps** built from the same code.
 - A **server** that every 5 minutes asks PurpleAir for the sensors inside the monitored areas and stores the readings in a **database**.
-- Everything the server needs runs in 6 small programs started by one command (Docker Compose): the web server with automatic HTTPS (Caddy), the API, two background workers, the database (PostgreSQL) and a cache (Redis).
+- Everything the server needs runs in 6 small programs started by one command (Docker Compose): the web server with automatic HTTPS (Caddy), the API, two background workers, the database (PostgreSQL) and a cache (Redis). The database can stay on the same server (recommended) or move to a managed service later: see section 5.5.
 
 **What the lab must own** (details in section 4)
 
@@ -86,6 +86,8 @@ Fill these in (or send them to the developer). Anything unknown stays a placehol
 | 12 | Which cities or areas beyond Modiin should be monitored in the first year? | LAB | |
 | 13 | Where must data be stored (a country or university requirement)? | LEGAL / IT | |
 | 14 | Who will be the long-term technical contact after the developer leaves? | LAB | |
+| 15 | Does the university require or offer a managed PostgreSQL database (version 15 or newer)? If not, the database stays on the server (recommended). | IT | |
+| 16 | Should the existing history (readings since mid-September 2026) be imported into production, or should production start empty? | LAB | |
 
 ---
 
@@ -125,6 +127,7 @@ Priority: **1** = needed before launch, **2** = needed before launch but can wai
 | L | Apple Developer Program (organization) | Publishing on the App Store | LEGAL / LAB | University | 99 USD per year, may be waived | 1 to 4 weeks after D-U-N-S | 3 |
 | M | Google Play Console (organization) | Publishing on Google Play | LEGAL / LAB | University | 25 USD once | 1 to 3 weeks after D-U-N-S | 3 |
 | N | A Mac (or a cloud Mac build service) | Building the iPhone app | DEV | Lab | Own a Mac, or about 0 to 30 USD per month | Days | 3 |
+| O | Managed PostgreSQL database (optional) | Only if the university requires one or wants no database administration | IT or LAB | University or lab | Often free from the university, else about 15 to 40 USD per month | Days | Optional (see 5.5) |
 
 ### 4.2 How to set up each one
 
@@ -245,6 +248,47 @@ The file `docker-compose.prod.yml` starts these containers on one machine:
 
 Outbound connections the server makes: PurpleAir (`api.purpleair.com`), MapTiler (`api.maptiler.com`, for place search), the outgoing mail server, and GitHub or Docker Hub during updates.
 
+### 5.5 The database: where it lives and the options
+
+**What it is.** The app stores everything in one **PostgreSQL 15** database: sensors, every reading (about 18 sensors every 5 minutes), the monitored areas and, after Phase 7, user accounts and the audit log. The schema is created and upgraded automatically by the app's migrations when the API starts. A second small program, **Redis**, holds only temporary things (cache and job queue). Redis can be lost or reset at any time without losing data, so it needs no backup.
+
+**How big it gets.** Roughly 2 to 4 GB per year for 18 sensors (about 1.9 million readings per year with their indexes). More areas and sensors grow it in proportion. With the default 365-day retention it stays at a few gigabytes, so a 40 GB disk lasts for years.
+
+**Option A: PostgreSQL in a container on the same server (recommended to start)**
+
+| | |
+|---|---|
+| What it is | The `postgres` container already defined in `docker-compose.prod.yml`, data on a Docker volume on the server's disk |
+| Cost | 0 extra (uses the server you already pay for) |
+| Pros | Simplest, fastest (no network hop), nothing more to open an account for, identical to what runs on the developer's computer |
+| Cons | You are responsible for backups, updates and disk space. If the server is lost, only your off-server backups save the data. |
+| When it fits | One lab app of this size, which is exactly this case |
+
+**Option B: a managed PostgreSQL service (the provider runs, patches and backs up the database)**
+
+| Provider | Approximate cost | Notes |
+|---|---|---|
+| University database service | Often free | Ask IT. Needs PostgreSQL 15 or newer, a database and a user, and the server able to reach it. |
+| DigitalOcean Managed Databases | from about 15 USD per month (verify) | Daily backups with point-in-time recovery, no Israel region |
+| AWS RDS for PostgreSQL (Tel Aviv region available) | roughly 15 to 40 USD per month for a small instance plus storage (verify with the AWS calculator) | Data can stay in Israel |
+| Azure Database for PostgreSQL (Israel Central) | similar to RDS (verify) | Many universities already have Azure agreements |
+| Hetzner | not offered as a managed service | Use option A there |
+
+Choose B only if the university requires a managed database or wants the lab to have no database administration at all. To use it: create the database and a dedicated user, allow connections only from the app server's address, require encrypted connections, set `DATABASE_URL` in `.env.prod` to the provider's address (and remove the `postgres` service from the compose file), and keep the provider's automatic backups plus your own nightly dump.
+
+**Recommendation.** Start with option A and good off-server backups (section 6.7). Move to B later only if a requirement appears: the app does not care, since it only needs a connection address. Switching later means restoring a dump into the new database (section 6.8) and changing one setting.
+
+**Rules for either option**
+
+1. **Never open the database port (5432) to the internet.** In the compose file it is reachable only from the other containers. For administration use an SSH connection to the server, then `docker compose exec postgres psql ...`.
+2. **A unique strong password** for the database user, kept in the vault.
+3. **Backups outside the server, tested.** A copy on the same disk does not count (section 6.7 and 9.4).
+4. **Watch the disk.** The uptime monitor alone will not notice a disk filling up: check `df -h` monthly (section 9.1), and keep at least 30 percent free.
+5. **Major version upgrades** (for example 15 to 16 or 17) are deliberate maintenance: take a dump, start a new empty database of the newer version, restore the dump, test, then switch. Do not change the image tag casually. PostgreSQL 15 is supported by its makers until November 2027, so plan the upgrade for 2027.
+6. **Schema changes only through the app's migrations** (the API applies them at start). Never edit tables by hand in production.
+7. **Retention is a setting, not a manual delete.** A daily job removes readings older than `DATA_RETENTION_DAYS`. Lowering it deletes research data for good.
+8. **Access by people.** Researchers never need database access: exports come from the app (Phase 7b). Only the technical contact should have shell access to the server.
+
 ---
 
 ## 6. Setting up the server, step by step
@@ -363,6 +407,34 @@ rclone delete backup:air-quality-backups/ --min-age 30d
 - **A backup is only real after a restore test.** Every three months restore the latest dump into a scratch database and open the app against it (section 9.4).
 - Also turn on the cloud provider's server snapshots (Hetzner "Backups" is about 20 percent of the server price).
 - A script like this will be added to the repository in the cleanup phase; until then keep it in the vault.
+
+### 6.8 Moving the existing data from the developer's computer to production
+
+Today the database lives only on the developer's computer and holds real history (readings since mid-September 2026). Decide first:
+
+- **Import it (recommended).** The history is useful to researchers and costs nothing to keep. Rows stored before October 2026 are marked as the older method (`ingest_version` empty); newer rows are marked 2, so exports can tell them apart.
+- **Start fresh.** Simpler, but the production app begins with an empty history.
+
+To import, do this once, **before** the first start of the API:
+
+1. On the developer's computer, make a dump (the local Docker database container is called `app-postgres-1`):
+
+```bash
+docker exec app-postgres-1 pg_dump -U air_user -d air_db -Fc > air_db_import.dump
+```
+
+2. Copy it to the server: `scp air_db_import.dump <user>@<server>:/opt/air/`
+3. On the server, start only the database, restore, then start everything:
+
+```bash
+cd /opt/air && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d postgres
+docker compose -f docker-compose.prod.yml exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner' < air_db_import.dump
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+```
+
+4. Check in the app that the graphs show the old history, then delete the dump file from the server and from the developer's computer (it is a full copy of the data).
+
+The same procedure moves the data between servers or into a managed database later (change only where the restore command connects).
 
 ---
 
@@ -615,6 +687,7 @@ All prices in USD unless marked EUR, before tax, **(verify)** before buying.
 | Server | 0 | about 7 to 14 (Hetzner, 2 vCPU and 4 GB, plus 20 percent for server backups) |
 | Domain | 0 (subdomain) | about 1 to 3 per month (10 to 40 per year) |
 | Backup storage | 0 to 1 | under 1 |
+| Managed database (only if required) | 0 (university service) | about 15 to 40 on top, otherwise 0 (database stays on the server) |
 | MapTiler | 0 (Free, one key, non-commercial) | 30 (Flex, separate keys) |
 | Outgoing email | 0 (university relay or free tier) | 0 (free tier) |
 | Uptime monitoring | 0 | 0 |
@@ -651,7 +724,7 @@ All prices in USD unless marked EUR, before tax, **(verify)** before buying.
 **Next 2 weeks**
 
 6. [IT / LAB] Server created, domain pointing at it.
-7. [DEV] Section 6: first deployment with real HTTPS, backups running, monitoring on.
+7. [DEV] Section 6: first deployment with real HTTPS, backups running, monitoring on, and the existing data imported if wanted (6.8).
 8. [DEV] Transfer the repository to the organization (section 7).
 
 **Then**
@@ -691,6 +764,7 @@ Keep a filled copy in the password manager. Update it when anything changes.
 | Domain / subdomain | | | | | |
 | Server / cloud account | | | | | |
 | Backup storage | | | | | |
+| Managed database (if used) | | | | | |
 | PurpleAir | | | | | |
 | MapTiler | | | | | |
 | Outgoing email service | | | | | |
