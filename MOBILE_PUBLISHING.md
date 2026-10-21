@@ -1,5 +1,7 @@
 # Publishing the Android & iOS apps
 
+> The full picture (every account, who owns it, costs, server, backups, ownership rules) is in [LAB_PRODUCTION_GUIDE.md](LAB_PRODUCTION_GUIDE.md). This file is the phone-specific checklist and is kept consistent with section 11 of that guide.
+
 The web version ships first. This is everything needed to publish the mobile apps later: what's already done, which accounts to open, and the exact steps. Items marked **(you)** need your identity, payment or physical access; everything else can be done in a coding session.
 
 ## Already done
@@ -14,7 +16,8 @@ The web version ships first. This is everything needed to publish the mobile app
 | Item | Cost |
 |---|---|
 | Google Play developer account | $25 once |
-| Apple Developer Program | $99 / year |
+| D-U-N-S number (needed for organization accounts on both stores) | Free |
+| Apple Developer Program | $99 / year (Apple offers a fee waiver to accredited educational institutions worldwide: ask the university) |
 | A Mac with Xcode (required to build iOS) | own one, borrow one, or a cloud Mac / CI service (e.g. Codemagic, GitHub Actions macOS runners) |
 
 ## Step 1 — Decide the permanent app ID
@@ -28,7 +31,7 @@ It can never change after the first upload to either store. You chose a lab/inst
 
 **Account type matters.** Both stores offer *personal* and *organization* accounts:
 
-- **Organization** (recommended if the lab publishes it): the store listing shows the lab/university as publisher. Requires a **D-U-N-S number** for the organization (free from Dun & Bradstreet; universities usually already have one — ask the IT or research office). Verification can take days to weeks, so start early.
+- **Organization** (recommended if the lab publishes it): the store listing shows the university as publisher. Requires a **D-U-N-S number** for the legal entity, which is the university or its research company, not the lab (free from Dun & Bradstreet, in Israel through D&B Israel; normal processing can take up to 30 business days; universities often have one already: ask the finance or research office). Apple also needs a work email on the organization's domain, a public website, and a person with legal authority. Verification can take weeks, so start the D-U-N-S request first.
 - **Personal**: faster, but your own name is shown as the publisher. On Google Play, new personal accounts must also run a **closed test with at least 12 testers for 14 consecutive days** before they can publish to production (check the current numbers in Play Console — Google has changed them before).
 
 Then:
@@ -40,7 +43,7 @@ Then:
 Both stores require a public privacy-policy URL. For this app it's short — it can be a page on the lab's website. It should state:
 
 - No accounts or sign-up for regular users; no personal data is collected or stored.
-- Location searches typed into the app are sent to the server and a geocoding service to find the place; they aren't stored.
+- Place searches typed into the app are sent to our server and, to find suggestions, to the MapTiler geocoding service; the text is not stored or logged by our server.
 - Map tiles are loaded from MapTiler; air-quality data comes from PurpleAir sensors.
 - The server keeps standard request logs (IP address) for security and abuse prevention.
 - Contact email for questions.

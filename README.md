@@ -92,6 +92,10 @@ In production the API **refuses to start** unless `DEBUG=false`, `SECRET_KEY` is
 
 Prefer separate hosting (e.g. the web app on a static host and a managed database)? `backend/Dockerfile` runs the API by default and the worker/beat with a different command — see the `worker`/`beat` services in the compose file. Add the web app's origin to `CORS_ORIGINS` in that case.
 
+## Taking it to production (lab handover)
+
+[LAB_PRODUCTION_GUIDE.md](LAB_PRODUCTION_GUIDE.md) lists every account and membership the lab needs, who creates it, what it costs, how to set up the server and backups, how to ship and roll back releases, how to run it day to day, and how to publish the phone apps.
+
 ## Android / iOS
 
 Not published yet. Everything needed — accounts, costs, signing, store listings — is in [MOBILE_PUBLISHING.md](MOBILE_PUBLISHING.md).
