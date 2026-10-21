@@ -18,6 +18,7 @@ import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/models/aggregate.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/widgets/history_controls.dart';
+import 'package:mobile/widgets/skeleton.dart';
 
 /// Unit printed after a value of [p].
 String unitOf(SensorParameter p) {
@@ -123,7 +124,6 @@ class _GraphsScreenState extends State<GraphsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(t.graphsTitle),
-        centerTitle: true,
         actions: [
           IconButton(
             tooltip: t.refresh,
@@ -184,7 +184,7 @@ class _GraphsScreenState extends State<GraphsScreen> {
   }
 
   Widget _buildChart(AppLocalizations t, SensorProvider provider) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const SkeletonChart();
     if (_error != null) {
       return Center(
         child: Padding(

@@ -7,6 +7,7 @@ import 'package:mobile/core/utils/format.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/widgets/sensor_detail_sheet.dart';
 import 'package:mobile/widgets/sensor_status.dart';
+import 'package:mobile/widgets/skeleton.dart';
 
 class SensorListScreen extends StatelessWidget {
   const SensorListScreen({Key? key}) : super(key: key);
@@ -17,8 +18,6 @@ class SensorListScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(t.listTitle),
-        centerTitle: true,
-        elevation: 0,
         actions: [
           IconButton(
             tooltip: t.language,
@@ -30,7 +29,7 @@ class SensorListScreen extends StatelessWidget {
       body: Consumer<SensorProvider>(
         builder: (context, sensorProvider, _) {
           if (sensorProvider.isLoading) {
-            return const Center(child: CircularProgressIndicator());
+            return const SkeletonList();
           }
 
           if (sensorProvider.sensors.isEmpty) {
@@ -134,7 +133,6 @@ class SensorListScreen extends StatelessWidget {
                           ),
                       ],
                     ),
-                    isThreeLine: true,
                     trailing: Icon(Icons.chevron_right,
                         color: Theme.of(context).colorScheme.onSurfaceVariant),
                     onTap: () => showSensorDetailSheet(context, sensor),

@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/providers/app_state.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/screens/home_screen.dart';
 import 'package:mobile/screens/legal_screen.dart';
@@ -49,22 +50,8 @@ class MyApp extends StatelessWidget {
         builder: (context, localeProvider, _) {
           return MaterialApp(
             title: 'Air Quality Monitor',
-            theme: ThemeData(
-              useMaterial3: true,
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: Colors.blue,
-                brightness: Brightness.light,
-              ),
-              fontFamilyFallback: const ['NotoSansHebrew'],
-            ),
-            darkTheme: ThemeData(
-              useMaterial3: true,
-              colorScheme: ColorScheme.fromSeed(
-                seedColor: Colors.blue,
-                brightness: Brightness.dark,
-              ),
-              fontFamilyFallback: const ['NotoSansHebrew'],
-            ),
+            theme: buildTheme(Brightness.light),
+            darkTheme: buildTheme(Brightness.dark),
             themeMode: ThemeMode.system,
             locale: localeProvider.locale,
             supportedLocales: AppLocalizations.supportedLocales,

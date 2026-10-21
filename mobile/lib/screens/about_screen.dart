@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
+import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/utils/color_scales.dart';
 import 'package:mobile/core/utils/format.dart';
 import 'package:mobile/l10n/app_localizations.dart';
@@ -18,8 +19,6 @@ class AboutScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(t.aboutTitle),
-        centerTitle: true,
-        elevation: 0,
         actions: [
           IconButton(
             tooltip: t.language,
@@ -68,7 +67,7 @@ class AboutScreen extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: colorScheme.primaryContainer.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: kBorderRadius,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

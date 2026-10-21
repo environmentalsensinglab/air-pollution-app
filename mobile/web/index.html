@@ -37,7 +37,7 @@
   <!-- Loading screen shown while the app (~3 MB) downloads; removed on the
        first Flutter frame. Without it, slow connections see a blank page. -->
   <style>
-    body { margin: 0; background: #fff; }
+    body { margin: 0; background: #F5F2EA; }
     #loading {
       position: fixed; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 24px;
@@ -50,7 +50,7 @@
       animation: spin 0.9s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-    @media (prefers-color-scheme: dark) { body { background: #121212; } }
+    @media (prefers-color-scheme: dark) { body { background: #151A17; } #loading { color: #4FB48C; } #loading .spinner { border-color: rgba(79, 180, 140, 0.25); border-top-color: #4FB48C; } }
   </style>
 </head>
 <body>

@@ -18,6 +18,7 @@ import 'package:mobile/models/aggregate.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/widgets/history_controls.dart';
 import 'package:mobile/widgets/sensor_status.dart';
+import 'package:mobile/widgets/skeleton.dart';
 
 class TableScreen extends StatefulWidget {
   const TableScreen({super.key});
@@ -101,7 +102,6 @@ class _TableScreenState extends State<TableScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(t.tableTitle),
-        centerTitle: true,
         actions: [
           IconButton(
             tooltip: t.language,
@@ -243,7 +243,7 @@ class _TableScreenState extends State<TableScreen> {
   }
 
   Widget _buildHistoryBody(AppLocalizations t) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const SkeletonTable();
     if (_error != null) {
       return Center(
         child: Padding(
