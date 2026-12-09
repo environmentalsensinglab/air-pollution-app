@@ -14,10 +14,10 @@ async def get_all_sensors(
     repo: Annotated[SensorRepository, Depends(get_sensor_repository)]
 ):
     """
-    Retrieve all sensors.
+    Retrieve all public sensors (not hidden, inside an active polling box).
     """
-    sensors = await repo.get_all()
-    return [s for s in sensors if not s.is_hidden]
+    visible = await repo.visible_ids()
+    return [s for s in await repo.get_all() if s.id in visible]
 
 
 @router.get("/with-readings", response_model=List[dict])
@@ -47,10 +47,11 @@ async def get_sensor_by_id(
     repo: Annotated[SensorRepository, Depends(get_sensor_repository)]
 ):
     """
-    Retrieve a single sensor by its ID.
+    Retrieve a single public sensor by its ID. Hidden sensors, and sensors
+    outside every active polling box, are reported as not found.
     """
     sensor = await repo.get_by_id(sensor_id)
-    if sensor is None:
+    if sensor is None or sensor.id not in await repo.visible_ids():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Sensor not found",

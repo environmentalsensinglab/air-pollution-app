@@ -35,25 +35,36 @@ Guides in this repo: `README.md` (run and test), `LAB_PRODUCTION_GUIDE.md` (acco
 - **Email:** build now with console emails (codes and invitation links printed in the server log). One setting switches to real SMTP later. The first admin is created from the command line.
 - **Order:** Phase 7 (accounts, researcher tools, admin) first, then deploy.
 - **Phone and foldables:** the cover screen of a flip phone must work (down to about 280 dp); wide or unfolded screens get side navigation and a two-column layout.
-- **Researchers vs regular users:** regular users (no login) see the map, graphs and table of visible sensors with processed values. Researchers also get an Explorer with raw channels (A and B), CF=1 values, particle counts, raw housing temperature and humidity, EPA-corrected PM2.5, pressure, confidence, WiFi signal and uptime, plus CSV and JSON export (audited, rate limited, row capped). Admins also manage keys, areas, users, sensor hiding and renaming, settings, system status and the audit log.
+- **Researchers vs regular users:** regular users (no login) see the map, graphs and table of visible sensors with processed values, **including the A and B channel values and EPA-corrected PM2.5** (owner decision, December 2026). Researchers also get an Explorer with CF=1 values, particle counts, raw housing temperature and humidity, per-channel temperature and humidity, confidence, flags, WiFi signal and uptime, plus CSV and JSON export (audited, rate limited, row capped) and a ready-to-run download script. Admins also manage keys, areas, users, sensor hiding and renaming, settings, system status and the audit log.
+- **One lab account** (for example a lab Gmail) is the app's first admin, the SMTP sender (App Password, port 587), and the owner of the GitHub organisation and the outside services. The supervisor keeps its recovery codes and is a second owner of the GitHub organisation. Steps 7a to 7c are built with console emails and a placeholder admin; the real address is set with one command later.
+- **No write API for readings:** the poller is the only writer. `POST /readings/` and `/readings/bulk` were removed (CSV export only reads).
+- **Home place is per device:** the public dashboard (step 5) remembers a home point or sensor on the device itself, with no account.
 
 ## 4. Roadmap (v3)
 
 Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table, Hebrew and RTL, search, polling boxes, caching), Phase 2 (lab guide), Phase 8 (privacy policy, terms, accessibility statement), Phase 9 (Notebook design), Step 0 (university email and supervisor checklist).
 
-**Step 1: Phase 7a, accounts foundation (`phase-7a-auth`)**
-- Audit result: the current auth code cannot work (every authenticated request returns 401 because of naive vs aware datetimes), and some endpoints leak hidden sensors and per-channel data.
-- Backend: `now_utc()` replacing about 47 `utcnow()` sites; migration (role constraint, unique lower(email), `must_change_password`, `deactivated_at`, `one_time_codes`, `audit_log`); `require_role` that reads the role from the database; Redis-backed rate limits on login and later export; invite flow and password change; `mailer.py` with console and SMTP backends; maintenance purge of expired sessions, codes and old audit rows; close the hidden-sensor and per-channel leaks; delete dead code (alerts, monitored sensors, `run_poller.py`, old scripts); Postgres service in CI with migrations-based integration tests.
+**Step 0.5: search fix and security fixes (`fix-search-and-security`)**: in review.
+- Place search: MapTiler returns nothing when `country` is sent, so search is limited by a bounding box (`SEARCH_BBOX`) instead; empty answers are no longer cached for a day.
+- Hidden sensors, and sensors outside every active box, are filtered from every public endpoint. The unused raw endpoints (`/readings/latest`, `/readings/sensor/{id}`, `/map/sensors-in-bounds`) and the write endpoints are removed.
+- Public readings carry only the public fields (`PUBLIC_READING_FIELDS`); `serialize_reading(full=True)` keeps the rest for 7b.
+- Public status pages no longer show raw errors; `/` no longer shows the environment; the client IP is no longer read from headers a client can forge.
+- The scripts that contained PurpleAir keys, `utilities/` and `run_poller.py` are deleted. Dev Postgres and Redis listen on 127.0.0.1 only. `.env.example`, README (macOS) and the lab guide's dump steps are corrected.
+
+**Step 1: Phase 7a, accounts foundation: two PRs, backend (`phase-7a-auth`) then Flutter (`phase-7a-auth-app`)**
+- Audit result: the current auth code cannot work (every authenticated request returns 401 because of naive vs aware datetimes). The hidden-sensor and per-channel leaks were closed in step 0.5.
+- Also: no email addresses or IPs in login logs; session, lockout and password settings read from the configuration (12-hour sessions); `create_admin.py --email`.
+- Backend: `now_utc()` replacing about 47 `utcnow()` sites; migration (role constraint, unique lower(email), `must_change_password`, `deactivated_at`, `one_time_codes`, `audit_log`); `require_role` that reads the role from the database; Redis-backed rate limits on login and later export; invite flow and password change; `mailer.py` with console and SMTP backends; maintenance purge of expired sessions, codes and old audit rows; delete dead code (alerts, monitored sensors, `load_csv.py` and `services/ingestion.py` with pandas, the notebook, the empty `uv.lock`); Postgres service in CI with migrations-based integration tests.
 - Flutter: auth provider, login, accept-invite and change-password screens, an Account section on the About tab.
 - Update the privacy policy and accessibility text in both languages.
 
-**Step 2: Phase 7b, researcher explorer and export (`phase-7b-researcher`)**: `/research/*` endpoints (extended field whitelist, raw readings with column picker, streamed CSV and JSON export with BOM, units, method note, attribution, audit entry), plus an Explorer screen.
+**Step 2: Phase 7b, researcher explorer and export (`phase-7b-researcher`)**: `/research/*` endpoints (field catalog, coverage per sensor, raw readings with column picker, averaging from raw to 1 day, streamed CSV and JSON export with BOM, units, method note, attribution, audit entry), plus an Explorer screen. **Download script:** `/research/script` returns a ready-to-run Python script with the researcher's filters (sensors, dates, columns, averaging). It takes from our database whatever it holds; anything missing (sensors we don't poll, added by PurpleAir index; columns we don't store; dates before our coverage) comes straight from PurpleAir's history API with the researcher's own PurpleAir key, asked at run time and never sent to our server. One CSV with a `source` column.
 
-**Step 3: Phase 7c, admin (`phase-7c-admin`)**: encrypted PurpleAir key management (MultiFernet, live validation, activate or deactivate, poller resolves the active key from the database before claiming boxes), areas, users, sensor hide and rename, settings, system status, audit log. **Show the admin screen layout to the owner before building.**
+**Step 3: Phase 7c, admin (`phase-7c-admin`)**: invite researchers (email from the lab account); encrypted PurpleAir key management (MultiFernet, live validation, activate or deactivate, poller resolves the active key from the database before claiming boxes, so no restart); polling areas drawn on the map or typed, with the sensor count and estimated PurpleAir points per month shown before saving, then polled permanently; users, sensor hide and rename, settings, system status, audit log. **Show the admin screen layout to the owner before building.**
 
 **Step 4: performance (`phase-p-performance`)**: measure first, then cache serialized bytes and warm the cache in the poller, ETag and 304, compression and HTTP/3, preconnect for MapTiler, stop polling `/boxes` every minute, covering index for the aggregate query, Postgres and Redis tuning, poller batching. Report before and after.
 
-**Step 5: responsive layout and PWA (`phase-r-responsive`)**: remove `orientation: portrait-primary` from the manifest, viewport and Apple meta tags, 180 px icon, adaptive breakpoints (compact, phone, medium, expanded), `SafeArea`, hinge handling, larger touch targets, overflow tests across widths and text scales.
+**Step 5: public dashboard, install guide, responsive layout and PWA (`phase-r-dashboard-pwa`)**: **show the owner a dashboard layout before building.** A Home tab opened first on phones: a home place saved on the device (a point, interpolated with the map's IDW, or one sensor); current AQI, PM2.5, temperature and humidity there; the nearest sensors; today's average; "this hour over the past week" with an hour picker, a day picker for the past month, days that can be left out of the average, and a quiet hint suggesting to leave out an unusual day (robust z-score). Past measured data only, no forecast; it uses the existing `/readings/aggregate`. An "add to home screen" guide on phone browsers (Android install button, iOS Share steps), shown until dismissed. Then: remove `orientation: portrait-primary` from the manifest, viewport and Apple meta tags, 180 px icon, adaptive breakpoints (compact, phone, medium, expanded), `SafeArea`, hinge handling, larger touch targets, overflow tests across widths and text scales.
 
 **Step 6: tester deployment on Hetzner (`phase-d-deploy`)**: server setup script, nightly backup to external storage with a restore test, `deploy.yml`, production environment template, database import, uptime monitor, tester one-pager in English and Hebrew.
 
@@ -71,7 +82,9 @@ Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table,
 
 ## 6. Open items on the owner's side
 
-- Rotate the PurpleAir keys that were committed in old scripts (they are in git history); the scripts are deleted in step 7a.
+- Delete the three old PurpleAir keys on develop.purpleair.com (they start `F81C`, `FBAC` and `9BC1`; they stay readable in git history). Put the new key in every `backend/.env` (Mac and Windows).
+- Restrict the MapTiler keys to allowed origins in the MapTiler dashboard, where the plan allows it.
+- Create the lab account (2-Step Verification, an App Password for SMTP, recovery codes with the supervisor).
 - Supervisor: buy the domain, approve the budget, send the university email, provide the admin email and researcher list, export policy, lab legal details.
 - Hebrew wording and legal text still need a native and legal review.
 - Lab details for the legal pages (`ORG_NAME`, `CONTACT_EMAIL`, `POSTAL_ADDRESS`, `ACCESSIBILITY_COORDINATOR`, `ACCESSIBILITY_EMAIL`, `LEGAL_VENUE`) are not set yet.

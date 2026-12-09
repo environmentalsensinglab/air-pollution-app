@@ -65,14 +65,27 @@ def _health_reasons(reading: Reading, status: str, stored_reason: Optional[str])
     return [{"code": "text", "text": stored_reason}] if stored_reason else []
 
 
-def serialize_reading(reading: Reading, *, check_age: bool = True) -> dict:
+# Fields anyone may see. A/B channel values and EPA-corrected PM2.5 are public
+# by the owner's decision; the remaining diagnostics (CF=1, housing
+# temperature and humidity, per-channel temperature and humidity, channel
+# statuses, confidence, flags) are for researchers (full=True).
+PUBLIC_READING_FIELDS = frozenset({
+    "id", "sensor_id", "timestamp",
+    "pm2_5", "aqi_10min", "pm2_5_a", "pm2_5_b", "pm2_5_10min", "pm2_5_corrected",
+    "pm10_0", "pm10_0_a", "pm10_0_b", "pm1_0",
+    "temperature_c", "humidity", "pressure",
+    "aqi_value", "aqi_category", "aqi_color",
+    "health_status", "health_reason", "health_reasons",
+})
+
+
+def serialize_reading(reading: Reading, *, check_age: bool = True, full: bool = False) -> dict:
     """
     Serialize a Reading ORM row into the JSON shape the Flutter app consumes.
 
-    Single source of truth so every endpoint that embeds a "latest_reading"
-    (sensors/with-readings, map/sensors-in-bounds) returns the same fields:
-    averages + per-channel A/B values, the cf_1/EPA-corrected PM2.5, and the
-    derived sensor health flag.
+    Single source of truth for every endpoint that embeds a reading. By default
+    only PUBLIC_READING_FIELDS are returned; full=True adds the researcher
+    diagnostics.
 
     health_status is re-evaluated against the reading's age: health is
     computed at insert time, so a sensor that stopped reporting would
@@ -92,7 +105,7 @@ def serialize_reading(reading: Reading, *, check_age: bool = True) -> dict:
         reasons = [{"code": "stale", "minutes": minutes}]
     if reasons is None:
         reasons = _health_reasons(reading, health_status, health_reason)
-    return {
+    data = {
         "id": str(reading.id),
         "sensor_id": str(reading.sensor_id),
         "timestamp": reading.timestamp.isoformat(),
@@ -138,6 +151,9 @@ def serialize_reading(reading: Reading, *, check_age: bool = True) -> dict:
         "health_reason": health_reason,
         "health_reasons": reasons,
     }
+    if full:
+        return data
+    return {k: v for k, v in data.items() if k in PUBLIC_READING_FIELDS}
 
 
 class ReadingRepository:

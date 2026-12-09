@@ -17,7 +17,6 @@ class AppConstants {
 
   // API Endpoints
   static const String readingsEndpoint = '/readings';
-  static const String mapBoundsEndpoint = '/map/bounds';
 
   // Polling Configuration — the backend polls PurpleAir every 5 min and serves
   // a Redis-cached response, so checking every minute is cheap and shows new

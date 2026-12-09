@@ -1,9 +1,8 @@
 """
 Map API endpoints - place search suggestions and spatial queries
 
-Provides endpoints for:
-- Place search suggestions (cities first, then areas and streets) via MapTiler
-- Sensor queries within geographic bounds
+Provides place search suggestions (cities first, then areas and streets) via
+MapTiler.
 """
 
 import logging
@@ -15,9 +14,6 @@ from pydantic import BaseModel
 
 from app.core.cache import get_or_set
 from app.core.config import settings
-from app.core.database import AsyncSessionLocal
-from app.repositories.reading import ReadingRepository, serialize_reading
-from app.repositories.sensor import SensorRepository
 from app.services import geocoding
 
 logger = logging.getLogger(__name__)
@@ -91,7 +87,10 @@ async def search_places(
         "language": lang if lang == "he" else "en",
         "autocomplete": "true",
         "limit": 10,
-        "country": settings.search_countries,
+        # A bounding box, not "country": MapTiler returns nothing at all when
+        # "country" is sent, and a box also keeps nearby places that have no
+        # country code (for example in Area C).
+        "bbox": settings.search_bbox,
     }
     if near_lat is not None and near_lon is not None:
         params["proximity"] = f"{near_lon:.2f},{near_lat:.2f}"
@@ -108,7 +107,9 @@ async def search_places(
 
     key = geocoding.cache_key(query, lang, near_lat, near_lon)
     try:
-        return await get_or_set(key, lookup, ttl=SEARCH_CACHE_TTL)
+        # Empty answers are not cached: a passing provider problem must not
+        # hide a place for a whole day.
+        return await get_or_set(key, lookup, ttl=SEARCH_CACHE_TTL, cache_if=bool)
     except PermissionError as e:
         logger.error(str(e))
         raise HTTPException(status_code=502, detail="Search is temporarily unavailable")
@@ -118,86 +119,3 @@ async def search_places(
         # Never log the query text: it can be a person's address.
         logger.error(f"Search failed: {type(e).__name__}")
         raise HTTPException(status_code=502, detail="Search is temporarily unavailable")
-
-
-@router.get("/sensors-in-bounds", summary="Get sensors within geographic bounds")
-async def get_sensors_in_bounds(
-    north: float = Query(..., description="Northern latitude", ge=-90, le=90),
-    south: float = Query(..., description="Southern latitude", ge=-90, le=90),
-    east: float = Query(..., description="Eastern longitude", ge=-180, le=180),
-    west: float = Query(..., description="Western longitude", ge=-180, le=180),
-):
-    """
-    Get all sensors with their latest readings within a geographic bounding box.
-
-    **Parameters:**
-    - `north`, `south`, `east`, `west`: Geographic bounds (lat/lon coordinates)
-
-    **Returns:**
-    - Array of sensors within the bounds with their latest AQI readings
-    - Includes color coding for map visualization
-
-    **Example:**
-    ```
-    GET /map/sensors-in-bounds?north=40.9&south=40.1&east=-73.0&west=-74.0
-    ```
-    Returns all sensors in the NYC area with latest readings.
-    """
-
-    try:
-        # Validate bounds
-        if south > north:
-            raise HTTPException(status_code=400, detail="south must be <= north")
-        if west > east:
-            raise HTTPException(status_code=400, detail="west must be <= east")
-
-        async with AsyncSessionLocal() as session:
-            sensor_repo = SensorRepository(session)
-            reading_repo = ReadingRepository(session)
-
-            # Get all sensors within bounds
-            sensors = await sensor_repo.get_all_in_bounds(
-                north=north, south=south, east=east, west=west
-            )
-
-            if not sensors:
-                return {"count": 0, "sensors": [], "query": "in_bounds"}
-
-            # Get latest readings for these sensors
-            sensor_ids = [s.id for s in sensors]
-            latest_readings = await reading_repo.get_latest_for_sensors(sensor_ids)
-
-            # Build response
-            readings_by_sensor = {r.sensor_id: r for r in latest_readings}
-
-            response_data = {
-                "count": len(sensors),
-                "bounds": {"north": north, "south": south, "east": east, "west": west},
-                "sensors": [
-                    {
-                        "id": str(s.id),
-                        "provider_sensor_id": s.provider_sensor_id,
-                        "name": s.name,
-                        "lat": float(s.lat),
-                        "lon": float(s.lon),
-                        "is_active": s.is_active,
-                        "latest_reading": (
-                            serialize_reading(readings_by_sensor[s.id])
-                            if s.id in readings_by_sensor
-                            else None
-                        ),
-                    }
-                    for s in sensors
-                ]
-            }
-
-            return response_data
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error querying sensors in bounds: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="Error querying sensors"
-        )

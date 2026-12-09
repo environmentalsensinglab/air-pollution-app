@@ -29,8 +29,8 @@ class Reading(Base):
     - Additional index on timestamp alone for time-based aggregations
     - Channel health indexes for error detection queries
 
-    30-DAY RETENTION:
-    - Auto-cleanup removes readings older than DATA_RETENTION_DAYS (1 year)
+    RETENTION:
+    - A daily job removes readings older than DATA_RETENTION_DAYS (default 365)
     - Enables historical analysis (avg by time of day, trends, etc.)
 
     AQI VALUES:

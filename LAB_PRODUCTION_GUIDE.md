@@ -485,11 +485,14 @@ Today the database lives only on the developer's computer and holds real history
 
 To import, do this once, **before** the first start of the API:
 
-1. On the developer's computer, make a dump (the local Docker database container is called `app-postgres-1`):
+1. On the developer's computer, from the repository folder, make the dump inside the database container and copy it out. Don't redirect it with `>`: in Windows PowerShell that corrupts the binary file. `docker compose` finds the container whatever the folder is called.
 
 ```bash
-docker exec app-postgres-1 pg_dump -U air_user -d air_db -Fc > air_db_import.dump
+docker compose exec -T postgres pg_dump -U air_user -d air_db -Fc -f /tmp/air_db_import.dump
+docker compose cp postgres:/tmp/air_db_import.dump ./air_db_import.dump
 ```
+
+The dump contains the user accounts (password hashes): move it privately and delete every copy after the import.
 
 2. Copy it to the server: `scp air_db_import.dump <user>@<server>:/opt/air/`
 3. On the server, start only the database, restore, then start everything:
@@ -877,7 +880,7 @@ These go in `.env.prod` on the server (template: `.env.prod.example`). Never com
 | `PURPLEAIR_API_KEY` | PurpleAir READ key | Item G |
 | `PURPLEAIR_BBOX_*` | First monitored area (Modiin by default); used once to create the first area, later areas are managed in the admin screens | Lab decision |
 | `MAPTILER_SERVER_KEY` | MapTiler key used by the server for place search | Item H |
-| `SEARCH_COUNTRIES` | Countries search is limited to (default `il`) | Lab decision |
+| `SEARCH_BBOX` | Area place search is limited to, `west,south,east,north` (default: Israel and surroundings) | Lab decision |
 | SMTP settings (host, port, user, password, sender) | Outgoing email (added in Phase 7a) | Item I |
 | `DATA_ENCRYPTION_KEYS` | Encrypts stored PurpleAir keys (added in Phase 7c) | Generated once, stored in the vault |
 

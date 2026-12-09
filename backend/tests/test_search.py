@@ -92,10 +92,13 @@ class FakeResponse:
 def client(monkeypatch):
     store, calls, responses = {}, [], []
 
-    async def fake_get_or_set(key, factory, ttl=None):
-        if key not in store:
-            store[key] = await factory()
-        return store[key]
+    async def fake_get_or_set(key, factory, ttl=None, cache_if=None):
+        if key in store:
+            return store[key]
+        value = await factory()
+        if cache_if is None or cache_if(value):
+            store[key] = value
+        return value
 
     class FakeClient:
         def __init__(self, **kw):
@@ -131,8 +134,31 @@ def test_endpoint_returns_ranked_suggestions_and_caches(client):
     assert client.get("/api/v1/map/search?q=Eilat&lang=en&near_lat=31.9&near_lon=35.0").json() == body
     assert len(client.calls) == 1
     params = client.calls[0][1]
-    assert params["country"] == "il" and params["autocomplete"] == "true"
+    assert params["autocomplete"] == "true"
+    # MapTiler returns no results when "country" is sent; the area is a bbox.
+    assert "country" not in params
+    assert params["bbox"] == map_api.settings.search_bbox
     assert params["proximity"] == "35.00,31.90"
+
+
+def test_an_empty_answer_is_not_cached(client):
+    client.queue(FakeResponse(payload={"features": []}), FakeResponse(payload=FIXTURE["eilat_en"]))
+    assert client.get("/api/v1/map/search?q=Eilat").json() == []
+    # Asked again: MapTiler is called again instead of serving the empty answer.
+    assert client.get("/api/v1/map/search?q=Eilat").json()[0]["name"] == "Eilat"
+    assert len(client.calls) == 2
+
+
+def test_cache_keys_are_versioned_so_old_empty_entries_are_ignored():
+    assert geocoding.cache_key("eilat", "en", None, None).startswith("search:v2:")
+
+
+@pytest.mark.parametrize("value", ["1,2,3", "a,b,c,d", "35,29,34,33", "34,33,35,29"])
+def test_a_bad_search_bbox_is_refused(value):
+    from pydantic import ValidationError
+    from app.core.config import Settings
+    with pytest.raises(ValidationError):
+        Settings(search_bbox=value)
 
 
 def test_the_server_key_is_sent_but_never_returned(client):

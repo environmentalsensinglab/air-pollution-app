@@ -168,18 +168,13 @@ async def get_current_researcher(
 
 
 def get_client_ip(request: Request) -> str:
-    """Extract client IP address from request"""
-    # Check for forwarded IP (behind proxy)
-    forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for:
-        return forwarded_for.split(",")[0].strip()
+    """
+    The client's IP address.
 
-    # Check for real IP header
-    real_ip = request.headers.get("x-real-ip")
-    if real_ip:
-        return real_ip
-
-    # Fallback to direct connection IP
+    Headers such as X-Forwarded-For are never read here: a client can send any
+    value in them. Behind Caddy, uvicorn (--proxy-headers) has already put the
+    real address into request.client.
+    """
     return request.client.host if request.client else "unknown"
 
 
