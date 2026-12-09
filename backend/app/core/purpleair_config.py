@@ -64,9 +64,9 @@ PURPLEAIR_API_BASE_URL = "https://api.purpleair.com/v1"
 
 # WHY BOUNDING BOX: PurpleAir's /v1/sensors endpoint accepts a lat/lon
 # rectangle and returns every sensor inside it in ONE request — no manual
-# "add this sensor to my group" step required. This is what defines "the
-# city" for now (single-area only; per-city bounding boxes are a planned
-# multi-city extension, not implemented yet).
+# "add this sensor to my group" step required. The polling areas ("polling
+# boxes") live in the database (table polling_boxes); the values below only
+# seed the first box when the database is created.
 #
 # ALTERNATIVE: Groups API (manual curation) — replaced, see module docstring.
 # ALTERNATIVE: /v1/sensors/{id} per sensor (100ms each) — no auto-discovery.

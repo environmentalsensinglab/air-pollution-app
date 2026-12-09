@@ -17,6 +17,7 @@ GRACEFUL DEGRADATION:
     - User-friendly message explaining the situation
 """
 
+import logging
 from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends
@@ -29,6 +30,16 @@ from app.core.cache import cache, CacheHealth
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+# These pages are public: they say *that* a component failed, never the raw
+# error (which can contain host names, ports or driver details). The details
+# go to the server log.
+GENERIC_ERROR = "unavailable"
+
+
+def _public_error(error: Optional[str]) -> Optional[str]:
+    return GENERIC_ERROR if error else None
 
 
 # =============================================================================
@@ -139,7 +150,8 @@ async def detailed_status(
         await session.execute(text("SELECT 1"))
     except Exception as e:
         db_connected = False
-        db_error = str(e)
+        db_error = GENERIC_ERROR
+        logger.error(f"Status check: database unavailable ({type(e).__name__}: {e})")
     
     # Determine overall health
     if db_connected and cache_status.is_available:
@@ -175,7 +187,7 @@ async def detailed_status(
                 cache_status.last_successful_connection.isoformat()
                 if cache_status.last_successful_connection else None
             ),
-            last_error=cache_status.last_error,
+            last_error=_public_error(cache_status.last_error),
             available_without_cache=cache_status.available_without_cache,
             unavailable_without_cache=cache_status.unavailable_without_cache,
             message=cache_status._get_user_message(),
@@ -214,7 +226,7 @@ async def cache_status_only():
             status.last_successful_connection.isoformat()
             if status.last_successful_connection else None
         ),
-        last_error=status.last_error,
+        last_error=_public_error(status.last_error),
         available_without_cache=status.available_without_cache,
         unavailable_without_cache=status.unavailable_without_cache,
         message=status._get_user_message(),

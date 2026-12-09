@@ -1,4 +1,6 @@
-version: '3.8'
+# Local development only (production: docker-compose.prod.yml).
+# Ports are bound to 127.0.0.1 so Postgres and Redis are reachable from this
+# computer only, not from other devices on the same network.
 services:
   postgres:
     image: postgres:15
@@ -7,7 +9,7 @@ services:
       POSTGRES_USER: air_user
       POSTGRES_PASSWORD: air_password  # SECURITY: Use strong password in production
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
@@ -15,7 +17,7 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     restart: unless-stopped
     # SECURITY: For production, add: --requirepass <strong_password>
     command: redis-server --appendonly yes

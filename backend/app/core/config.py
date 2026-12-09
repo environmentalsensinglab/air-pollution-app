@@ -23,7 +23,7 @@ USAGE:
 from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 BASE_DIR = Path(__file__).resolve().parents[2]  # backend/
 
@@ -157,10 +157,22 @@ class Settings(BaseSettings):
         description="MapTiler key used by the server for place search suggestions. "
                     "Keep it separate from the web/app key used for map tiles and never ship it to clients."
     )
-    search_countries: str = Field(
-        default="il",
-        description="Comma-separated ISO country codes place search is limited to"
+    search_bbox: str = Field(
+        default="34.2,29.4,35.95,33.4",
+        description="Area place search is limited to: west,south,east,north in degrees "
+                    "(default: Israel and its surroundings)"
     )
+
+    @field_validator("search_bbox")
+    @classmethod
+    def _valid_search_bbox(cls, value: str) -> str:
+        try:
+            west, south, east, north = (float(v) for v in value.split(","))
+        except ValueError:
+            raise ValueError("SEARCH_BBOX must be four numbers: west,south,east,north")
+        if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+            raise ValueError("SEARCH_BBOX must be west,south,east,north with west < east and south < north")
+        return ",".join(str(v) for v in (west, south, east, north))
 
     # === PurpleAir API Configuration ===
     purpleair_api_key: str = Field(
@@ -168,25 +180,6 @@ class Settings(BaseSettings):
         description="PurpleAir API key (read access) from https://develop.purpleair.com/"
     )
 
-    purpleair_write_api_key: str = Field(
-        default="",
-        description="PurpleAir API key with write access (optional, for group management)"
-    )
-
-    purpleair_group_id: str = Field(
-        default="your-group-id-here",
-        description="PurpleAir group ID (optional, set after creating group)"
-    )
-
-    purpleair_polling_interval_minutes: int = Field(
-        default=5,
-        description="How often to poll PurpleAir API (minutes)"
-    )
-
-    purpleair_request_timeout_seconds: int = Field(
-        default=30,
-        description="Timeout for PurpleAir API requests (seconds)"
-    )
 
     # === API Settings ===
     api_v1_prefix: str = Field(

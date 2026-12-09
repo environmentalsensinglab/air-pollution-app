@@ -98,4 +98,5 @@ def parse_features(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
 def cache_key(query: str, lang: str, near_lat: Optional[float], near_lon: Optional[float]) -> str:
     """Nearby map centers share an entry (rounded to 0.1 degree)."""
     near = "none" if near_lat is None or near_lon is None else f"{near_lat:.1f},{near_lon:.1f}"
-    return f"search:{lang}:{query.strip().lower()}:{near}"
+    # v2: entries cached before the search fix (all empty) are never read again.
+    return f"search:v2:{lang}:{query.strip().lower()}:{near}"

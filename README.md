@@ -9,7 +9,7 @@ Flutter app (web / Android / iOS) <── FastAPI (Redis-cached, gzipped) ──
 ```
 
 - **Sensors are discovered automatically**: every outdoor sensor inside an active polling box is polled and registered; there's no list to maintain. Boxes live in the database (the first one, "Modiin", is created from `PURPLEAIR_BBOX_*` when the database is set up; later they are managed by an admin).
-- **AQI matches map.purpleair.com**: US EPA breakpoints applied to the raw 10-minute PM2.5 average (verified live against the site). The Barkjohn EPA-corrected PM2.5 is stored too, as diagnostic data only.
+- **AQI matches map.purpleair.com**: US EPA 2024 breakpoints applied to the real-time PM2.5 value (PurpleAir's "Now"); the 10-minute average and its AQI are served beside it. The Barkjohn EPA-corrected PM2.5 is stored and shown too, as supporting data only.
 - **Freshness is explicit**: readings older than 15 min are flagged `stale` (greyed out, excluded from the heatmap); sensors silent for 24 h are hidden.
 
 ## Branch and PR workflow
@@ -25,13 +25,13 @@ Flutter app (web / Android / iOS) <── FastAPI (Redis-cached, gzipped) ──
 
 ### One-time setup
 
-Requires Python 3.11, Docker Desktop and Flutter (stable).
+Requires Python 3.11, Docker Desktop and Flutter 3.38 (the version CI uses).
 
 ```bash
-python -m venv .venv
-.venv\Scripts\activate            # Windows (macOS/Linux: source .venv/bin/activate)
-pip install -r backend/requirements.txt
-cp backend/.env.example backend/.env   # then set PURPLEAIR_API_KEY
+python -m venv .venv                   # macOS: python3.11 -m venv .venv
+.venv\Scripts\activate                 # macOS/Linux: source .venv/bin/activate
+pip install -r backend/requirements.txt "pytest>=8" "pytest-asyncio>=0.23"
+cp backend/.env.example backend/.env   # then set PURPLEAIR_API_KEY and SECRET_KEY
 docker compose up -d                   # Postgres + Redis
 cd backend
 alembic upgrade head                   # create/upgrade the schema
@@ -45,9 +45,11 @@ python create_admin.py                 # researcher account (optional)
 | 1 | `backend` | `python run_app.py` — API on http://127.0.0.1:8000 (docs at `/docs`) |
 | 2 | `backend` | `celery -A app.workers.celery_app worker --loglevel=info --pool=solo` |
 | 3 | `backend` | `celery -A app.workers.celery_app beat --loglevel=info` |
-| 4 | `mobile` | `flutter run -d chrome` |
+| 4 | `mobile` | `flutter run -d chrome --web-port 8080` |
 
-(`docker compose up -d` from the repo root must be running first. `--pool=solo` is only needed on Windows.)
+(`docker compose up -d` from the repo root must be running first. Keep `--pool=solo` on macOS too: it avoids a known crash of forked worker processes there, and production runs one worker anyway. `--web-port 8080` keeps the app's origin inside the default `CORS_ORIGINS`; on another port the browser blocks the API calls.)
+
+**macOS:** use `python3.11` (Apple's built-in `python3` is too old), `source .venv/bin/activate` in each backend terminal, and the same commands otherwise. If ports 5433 or 6379 are taken by a Homebrew Postgres or Redis, stop them with `brew services stop postgresql` / `brew services stop redis`.
 
 Beat wakes every minute and polls each active area ("polling box") when it is due, so the first poll happens within a minute of starting beat and then every 5 minutes. To poll every box right now:
 
@@ -68,7 +70,7 @@ Debug builds allow plain `http://` on the local network; release builds require 
 ### Tests
 
 ```bash
-cd backend && python -m pytest -q      # needs: pip install pytest pytest-asyncio
+cd backend && python -m pytest -q      # no Docker or .env needed
 cd mobile && flutter test
 ```
 
@@ -114,7 +116,7 @@ Backend settings come from `backend/.env` (development) or `.env.prod` (producti
 | `SITE_ADDRESS` | Production domain served by Caddy |
 | `DATA_RETENTION_DAYS` | How long readings are kept (default 365) |
 | `MAPTILER_SERVER_KEY` | MapTiler key for place-search suggestions, used only by the server. Ideally a second key, separate from the web/app tile key; if your plan allows only one key, reuse the tile key. Without it, search shows an error |
-| `SEARCH_COUNTRIES` | Countries place search is limited to (default `il`) |
+| `SEARCH_BBOX` | Area place search is limited to, `west,south,east,north` (default: Israel and surroundings) |
 
 Flutter build-time settings (`--dart-define`): `API_BASE_URL`, `MAPTILER_KEY`, and the organization details printed on the privacy policy, terms and accessibility statement: `ORG_NAME`, `CONTACT_EMAIL`, `POSTAL_ADDRESS`, `ACCESSIBILITY_COORDINATOR`, `ACCESSIBILITY_EMAIL`, `LEGAL_VENUE`. Until they are set those pages show marked placeholders. Build the web app with `--no-web-resources-cdn` so the rendering engine is served from your own server instead of Google's.
 

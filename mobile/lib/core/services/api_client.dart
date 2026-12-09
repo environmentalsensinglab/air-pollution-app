@@ -4,7 +4,6 @@ import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:mobile/core/config/constants.dart';
 import 'package:mobile/models/sensor.dart';
-import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/place_suggestion.dart';
 import 'package:mobile/models/aggregate.dart';
 import 'package:mobile/models/polling_box.dart';
@@ -154,55 +153,6 @@ class ApiClient {
       rethrow;
     } catch (e) {
       throw ApiException('Error searching: $e');
-    }
-  }
-
-  /// Fetch historical readings for a specific sensor
-  Future<List<Reading>> fetchSensorReadingsHistory(
-    String sensorId, {
-    DateTime? startTime,
-    DateTime? endTime,
-    int limit = 100,
-    int offset = 0,
-  }) async {
-    try {
-      final Map<String, String> queryParams = {
-        'limit': limit.toString(),
-        'offset': offset.toString(),
-      };
-
-      if (startTime != null) {
-        queryParams['start_time'] = startTime.toIso8601String();
-      }
-      if (endTime != null) {
-        queryParams['end_time'] = endTime.toIso8601String();
-      }
-
-      final uri = _buildUri(
-        '${AppConstants.readingsEndpoint}/sensor/$sensorId',
-        queryParams: queryParams,
-      );
-      final response = await _getWithRetry(uri);
-
-      if (response.statusCode == 200) {
-        // /readings/sensor/{id} returns a PaginatedReadings object: {items, total, ...}
-        final decoded = json.decode(response.body);
-        final List<dynamic> items = decoded is Map<String, dynamic>
-            ? (decoded['items'] as List<dynamic>? ?? [])
-            : (decoded as List<dynamic>);
-        return items
-            .map((item) => Reading.fromJson(item as Map<String, dynamic>))
-            .toList();
-      } else {
-        throw ApiException(
-          'Failed to fetch sensor history: ${response.statusCode}',
-          statusCode: response.statusCode,
-        );
-      }
-    } on ApiException {
-      rethrow; // keep the status code (e.g. 404) for callers
-    } catch (e) {
-      throw ApiException('Error fetching sensor history: $e');
     }
   }
 

@@ -140,7 +140,9 @@ class CacheKeys:
     Using a class prevents typos and makes key management easier.
     """
     # Sensor list for map
-    SENSORS_LIST = "sensors:list"
+    # Bump the version whenever the shape of the list changes, so a deploy never
+    # serves a copy cached by the previous version.
+    SENSORS_LIST = "sensors:list:v2"
     
     # Latest reading per sensor (for map markers)
     @staticmethod
@@ -424,7 +426,8 @@ def cached(key_func, ttl: Optional[int] = None):
 async def get_or_set(
     key: str,
     factory,
-    ttl: Optional[int] = None
+    ttl: Optional[int] = None,
+    cache_if=None,
 ) -> Any:
     """
     Get from cache or compute and cache.
@@ -439,6 +442,8 @@ async def get_or_set(
         key: Cache key
         factory: Async function to call on cache miss
         ttl: Optional TTL override
+        cache_if: Optional predicate; the computed value is stored only when
+            it returns True (e.g. ``bool`` to skip caching empty results)
     
     Returns:
         Cached or computed value
@@ -461,7 +466,7 @@ async def get_or_set(
     else:
         value = factory
     
-    # Store in cache (fire and forget - don't wait)
-    await cache.set(key, value, ttl)
+    if cache_if is None or cache_if(value):
+        await cache.set(key, value, ttl)
     
     return value

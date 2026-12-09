@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app.dependencies import get_reading_repository
+from app.dependencies import get_reading_repository, get_visible_sensor_ids
 from app.main import app
 from app.services import aggregation as agg
 
@@ -66,9 +66,10 @@ class FakeRepo:
 
 @pytest.fixture
 def client_with():
-    def make(rows):
+    def make(rows, visible=None):
         repo = FakeRepo(rows)
         app.dependency_overrides[get_reading_repository] = lambda: repo
+        app.dependency_overrides[get_visible_sensor_ids] = lambda: {SID} if visible is None else visible
         return TestClient(app), repo
 
     yield make
@@ -156,3 +157,18 @@ def test_raw_over_the_cap_is_rejected(client_with):
     client, _ = client_with(rows)
     r = client.get(_url(bucket="raw"))
     assert r.status_code == 422
+
+
+def test_hidden_or_out_of_area_sensors_are_not_served(client_with):
+    rows = [(SID, T0, 5.0, 8.0, 3.0, 25.0, 60.0, 1010.0, 1)]
+    client, repo = client_with(rows, visible=set())
+    r = client.get(_url(bucket="raw"))
+    assert r.status_code == 404
+    assert repo.calls == []  # the database is never asked for its readings
+
+
+def test_only_the_visible_sensors_of_a_request_are_queried(client_with):
+    other = uuid.uuid4()
+    client, repo = client_with([], visible={SID})
+    client.get(_url(sensor_ids=f"{SID},{other}", bucket="raw"))
+    assert repo.calls[0][0] == [SID]

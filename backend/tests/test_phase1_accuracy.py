@@ -131,7 +131,7 @@ def _reading(age_minutes, health="ok"):
 
 
 def test_serialize_headline_is_realtime_with_10minute_beside_it():
-    data = serialize_reading(_reading(1))
+    data = serialize_reading(_reading(1), full=True)
     assert data["pm2_5"] == 5.1 and data["pm2_5_10min"] == 8.6
     assert data["aqi_value"] == 48 and data["aqi_10min"] == 48
     assert data["temperature_c"] == 25.9 and data["temperature_c_raw"] == 30.0

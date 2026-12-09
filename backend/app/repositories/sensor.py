@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from uuid import UUID
-from typing import Optional, List, Sequence
+from typing import Optional, List, Sequence, Set
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.polling import PollingBox
@@ -68,6 +68,19 @@ class SensorRepository:
         result = await self.session.execute(select(Sensor))
         return result.scalars().all()
 
+    async def visible_ids(self) -> Set[UUID]:
+        """
+        Ids of the sensors the public may see: not hidden, and inside at least
+        one active polling box (the same rule as the live sensor list).
+        """
+        rows = (await self.session.execute(
+            select(Sensor.id, Sensor.lat, Sensor.lon).where(Sensor.is_hidden.is_(False))
+        )).all()
+        boxes = (await self.session.execute(
+            select(PollingBox).where(PollingBox.is_active.is_(True))
+        )).scalars().all()
+        return {sid for sid, lat, lon in rows if box_ids_containing(lat, lon, boxes)}
+
     async def get_all_with_latest_readings(self) -> List[dict]:
         """
         Get all sensors with their latest reading data embedded.
@@ -121,37 +134,6 @@ class SensorRepository:
             })
 
         return response
-
-    async def get_all_in_bounds(
-        self,
-        north: float,
-        south: float,
-        east: float,
-        west: float
-    ) -> Sequence[Sensor]:
-        """
-        Get all sensors within a geographic bounding box.
-
-        USED BY: map.py endpoint for geographic queries
-
-        ARGS:
-        - north: Northern latitude boundary
-        - south: Southern latitude boundary
-        - east: Eastern longitude boundary
-        - west: Western longitude boundary
-
-        RETURNS:
-        - List of sensors with latitude/longitude within bounds
-        """
-        result = await self.session.execute(
-            select(Sensor).where(
-                (Sensor.lat >= south) &
-                (Sensor.lat <= north) &
-                (Sensor.lon >= west) &
-                (Sensor.lon <= east)
-            )
-        )
-        return result.scalars().all()
 
     async def update(self, sensor_id: UUID, data: dict) -> Optional[Sensor]:
         """

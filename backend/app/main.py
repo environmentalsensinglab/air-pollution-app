@@ -165,20 +165,12 @@ app.include_router(
 @app.get("/")
 async def root():
     """API root endpoint"""
+    # Public: no environment name and no feature list (it advertised features
+    # that do not exist).
     return {
         "name": "Air Quality Monitoring API",
-        "version": "2.0.0",
         "status": "operational",
-        "features": {
-            "dual_channel_monitoring": True,
-            "health_monitoring": True,
-            "email_alerts": True,
-            "authentication": True,
-            "rate_limiting": True,
-            "api_key_management": True,
-        },
-        "documentation": "/docs" if settings.debug else "Contact administrator",
-        "environment": settings.environment,
+        "documentation": "/docs" if settings.debug else None,
     }
 
 
