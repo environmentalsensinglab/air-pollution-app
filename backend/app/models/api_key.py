@@ -38,6 +38,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
 from app.core.database import Base
+from app.core.time import now_utc
 
 
 class APIKeyVersion(Base):
@@ -113,7 +114,7 @@ class APIKeyVersion(Base):
     created_at = Column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=now_utc,
         index=True
     )
 
@@ -209,7 +210,7 @@ class APIKeyVersion(Base):
     @property
     def age_days(self) -> int:
         """Age of this key version in days"""
-        return (datetime.utcnow() - self.created_at).days
+        return (now_utc() - self.created_at).days
 
     @property
     def is_healthy(self) -> bool:
@@ -221,7 +222,7 @@ class APIKeyVersion(Base):
         """Check if key needs health monitoring"""
         if not self.last_health_check:
             return True
-        return datetime.utcnow() - self.last_health_check > timedelta(hours=1)
+        return now_utc() - self.last_health_check > timedelta(hours=1)
 
 
 class KeyRotationRequest(Base):
@@ -261,7 +262,7 @@ class KeyRotationRequest(Base):
     requested_at = Column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=now_utc,
         index=True
     )
 
@@ -337,7 +338,7 @@ class KeyRotationRequest(Base):
     @property
     def is_expired(self) -> bool:
         """Check if verification code has expired"""
-        return datetime.utcnow() > self.expires_at
+        return now_utc() > self.expires_at
 
     @property
     def can_verify(self) -> bool:
@@ -405,7 +406,7 @@ class KeyOperationLog(Base):
     timestamp = Column(
         DateTime(timezone=True),
         nullable=False,
-        default=datetime.utcnow,
+        default=now_utc,
         index=True
     )
 

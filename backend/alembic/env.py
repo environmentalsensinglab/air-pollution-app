@@ -18,9 +18,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 
 # Import the Base and models for autogenerate support
 from app.core.database import Base
-from app.models import sensor, monitored_sensor, reading, user
+from app.models import sensor, reading, user
 # Import additional models created during implementation
-from app.models import alert, api_key, polling
+from app.models import api_key, polling
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

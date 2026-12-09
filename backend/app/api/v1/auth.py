@@ -1,397 +1,258 @@
 """
-Authentication API Endpoints
+Accounts: login, logout, sessions, invitations, password change and reset.
 
-Provides user authentication endpoints for the air quality monitoring system.
-Implements JWT token-based authentication with session management.
+Errors carry a stable code in "detail" (e.g. "invalid_credentials",
+"too_short", "link_invalid") that the app translates.
 
-ENDPOINTS:
-- POST /auth/login: Authenticate with email/password, get JWT token
-- POST /auth/logout: Invalidate current session/token
-- GET /auth/me: Get current user information
-- GET /auth/sessions: Get active sessions for current user
-
-USER MODEL:
-Designed for single researcher account that multiple people can access.
-Supports session management for tracking concurrent logins.
-
-SECURITY FEATURES:
-- Account lockout protection
-- Session tracking and management
-- Secure JWT token handling
-- IP address and user agent logging
+Login, password-reset and link endpoints are rate limited per IP address and
+per account (app/core/rate_limit.py). Nothing here logs an email address, an
+IP address or a password.
 """
 
 import logging
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status, Body
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import mailer, rate_limit
 from app.core.database import get_session
-from app.core.security import SecurityService
+from app.core.security import LoginFailed, SecurityService
+from app.dependencies import Login, get_login
 from app.models.user import User, UserSession
+from app.services import accounts
+from app.services.accounts import AccountError
 
 logger = logging.getLogger(__name__)
-
 router = APIRouter()
-security = HTTPBearer()
 
-
-# === SCHEMAS ===
-
-class LoginRequest(BaseModel):
-    """Login request schema"""
-    email: EmailStr = Field(..., example="researcher@university.edu")
-    password: str = Field(..., min_length=8, example="secure_password_123")
-
-
-class LoginResponse(BaseModel):
-    """Login response schema"""
-    access_token: str
-    token_type: str = "bearer"
-    expires_in: int = Field(..., description="Token expiration in seconds")
-    user_info: dict = Field(..., description="Basic user information")
-
-
-class UserInfo(BaseModel):
-    """User information schema"""
-    id: UUID
-    email: str
-    full_name: str
-    role: str
-    organization: Optional[str] = None
-    last_login: Optional[str] = None
-    is_active: bool
-
-    @classmethod
-    def from_user(cls, user: User):
-        return cls(
-            id=user.id,
-            email=user.email,
-            full_name=user.full_name,
-            role=user.role,
-            organization=user.organization,
-            last_login=user.last_login.isoformat() if user.last_login else None,
-            is_active=user.is_active,
-        )
-
-    class Config:
-        from_attributes = True
-
-
-class SessionInfo(BaseModel):
-    """Session information schema"""
-    id: UUID
-    created_at: str
-    last_activity: Optional[str] = None
-    ip_address: str
-    user_agent: Optional[str] = None
-    expires_at: str
-    is_current: bool
-
-    @classmethod
-    def from_session(cls, session: UserSession, current_session_id: UUID):
-        return cls(
-            id=session.id,
-            created_at=session.created_at.isoformat(),
-            last_activity=session.last_activity.isoformat() if session.last_activity else None,
-            ip_address=session.ip_address,
-            user_agent=session.user_agent,
-            expires_at=session.expires_at.isoformat(),
-            is_current=session.id == current_session_id,
-        )
-
-
-class LogoutResponse(BaseModel):
-    """Logout response schema"""
-    message: str = "Successfully logged out"
-
-
-# === AUTHENTICATION DEPENDENCY ===
-
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    session: AsyncSession = Depends(get_session)
-) -> User:
-    """
-    FastAPI dependency to get current authenticated user from JWT token.
-
-    Args:
-        credentials: Bearer token from Authorization header
-        session: Database session
-
-    Returns:
-        Current authenticated user
-
-    Raises:
-        HTTPException: If token is invalid or user not authorized
-    """
-    security_service = SecurityService(session)
-
-    user = await security_service.get_current_user(credentials.credentials)
-
-    if not user:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
-    return user
-
-
-async def get_current_researcher(
-    current_user: User = Depends(get_current_user)
-) -> User:
-    """
-    FastAPI dependency that requires researcher role.
-
-    Args:
-        current_user: Current authenticated user
-
-    Returns:
-        Current user (if they have researcher role)
-
-    Raises:
-        HTTPException: If user doesn't have researcher role
-    """
-    if not current_user.is_researcher:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Researcher access required"
-        )
-
-    return current_user
+Db = Annotated[AsyncSession, Depends(get_session)]
 
 
 def get_client_ip(request: Request) -> str:
     """
-    The client's IP address.
-
-    Headers such as X-Forwarded-For are never read here: a client can send any
-    value in them. Behind Caddy, uvicorn (--proxy-headers) has already put the
-    real address into request.client.
+    The client's IP address, used only as a rate-limit key (hashed, never
+    stored). Headers such as X-Forwarded-For are never read here: a client can
+    send any value in them. Behind Caddy, uvicorn (--proxy-headers) has
+    already put the real address into request.client.
     """
     return request.client.host if request.client else "unknown"
 
 
-# === ENDPOINTS ===
+def _fail(error: AccountError) -> HTTPException:
+    return HTTPException(status_code=error.status, detail=error.code)
 
-@router.post("/login", response_model=LoginResponse, status_code=200)
-async def login(
-    login_data: LoginRequest,
-    request: Request,
-    session: AsyncSession = Depends(get_session)
-):
-    """
-    Authenticate user and return JWT access token.
 
-    **Process:**
-    1. Validate email and password
-    2. Check account status (active, not locked)
-    3. Create new user session
-    4. Generate JWT access token
-    5. Return token and user info
+# ------------------------------------------------------------------ schemas
 
-    **Security Features:**
-    - Account lockout after 5 failed attempts (30 minutes)
-    - Session tracking with IP and user agent
-    - Secure password verification with BCrypt
+class AccountInfo(BaseModel):
+    id: UUID
+    email: str
+    full_name: str
+    organization: Optional[str] = None
+    role: str
+    must_change_password: bool
 
-    **Response:**
-    Returns access token, expiration time, and basic user information.
-    """
-    security_service = SecurityService(session)
+    @classmethod
+    def of(cls, user: User) -> "AccountInfo":
+        return cls(
+            id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            organization=user.organization,
+            role=user.role,
+            must_change_password=user.must_change_password,
+        )
 
-    # Extract client information
-    client_ip = get_client_ip(request)
-    user_agent = request.headers.get("user-agent")
 
-    # Authenticate user
-    auth_result = await security_service.authenticate_user(
-        email=login_data.email,
-        password=login_data.password,
-        ip_address=client_ip,
-        user_agent=user_agent
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(..., min_length=1, max_length=200)
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int = Field(..., description="Seconds until the login expires")
+    user: AccountInfo
+
+
+class SessionInfo(BaseModel):
+    id: UUID
+    created_at: str
+    last_activity: Optional[str] = None
+    expires_at: str
+    is_current: bool
+
+    @classmethod
+    def of(cls, s: UserSession, current: UUID) -> "SessionInfo":
+        return cls(
+            id=s.id,
+            created_at=s.created_at.isoformat(),
+            last_activity=s.last_activity.isoformat() if s.last_activity else None,
+            expires_at=s.expires_at.isoformat(),
+            is_current=s.id == current,
+        )
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=200)
+    new_password: str = Field(..., min_length=1, max_length=200)
+
+
+class TokenAndPassword(BaseModel):
+    token: str = Field(..., min_length=10, max_length=200)
+    password: str = Field(..., min_length=1, max_length=200)
+
+
+class ResetRequest(BaseModel):
+    email: EmailStr
+
+
+class InvitationInfo(BaseModel):
+    email: str
+    full_name: str
+    expires_at: str
+
+
+class Message(BaseModel):
+    message: str
+
+
+async def _login_response(db: AsyncSession, user: User) -> LoginResponse:
+    result = await SecurityService(db).start_session(user)
+    return LoginResponse(
+        access_token=result.access_token,
+        expires_in=result.expires_in,
+        user=AccountInfo.of(result.user),
     )
 
-    if not auth_result:
-        logger.warning(f"Failed login attempt for {login_data.email} from {client_ip}")
+
+# -------------------------------------------------------------------- login
+
+@router.post("/login", response_model=LoginResponse)
+async def login(body: LoginRequest, request: Request, db: Db):
+    """Email and password in, access token out (valid ACCESS_TOKEN_EXPIRE_HOURS)."""
+    await rate_limit.enforce(rate_limit.LOGIN_PER_IP, get_client_ip(request))
+    await rate_limit.enforce(rate_limit.LOGIN_PER_EMAIL, body.email)
+    service = SecurityService(db)
+    try:
+        result = await service.authenticate(body.email, body.password)
+    except LoginFailed as failed:
+        if failed.user is not None:
+            await accounts.audit(
+                db, "account_locked" if failed.locked else "login_failed",
+                target_type="user", target_id=failed.user.id,
+            )
+        logger.info("Login failed" + (" (account locked)" if failed.locked else ""))
+        if failed.locked:
+            raise HTTPException(status.HTTP_423_LOCKED, detail="account_locked")
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
+            status.HTTP_401_UNAUTHORIZED,
+            detail="invalid_credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
-    logger.info(f"Successful login for {login_data.email} from {client_ip}")
-
-    # Return login response
+    await accounts.audit(db, "login", actor=result.user.id, target_type="user", target_id=result.user.id)
+    logger.info("Login succeeded")
     return LoginResponse(
-        access_token=auth_result["access_token"],
-        token_type=auth_result["token_type"],
-        expires_in=auth_result["expires_in"],
-        user_info=UserInfo.from_user(auth_result["user"]).dict()
+        access_token=result.access_token,
+        expires_in=result.expires_in,
+        user=AccountInfo.of(result.user),
     )
 
 
-@router.post("/logout", response_model=LogoutResponse, status_code=200)
-async def logout(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    session: AsyncSession = Depends(get_session)
-):
-    """
-    Logout current user by invalidating their session.
+@router.post("/logout", response_model=Message)
+async def logout(login: Annotated[Login, Depends(get_login)], db: Db):
+    """End this login; its token stops working immediately."""
+    await SecurityService(db).end_session(login.session, "logout")
+    return Message(message="logged_out")
 
-    **Process:**
-    1. Decode JWT token to get session ID
-    2. Mark session as inactive in database
-    3. Token becomes immediately invalid
 
-    **Security:**
-    Session invalidation prevents token reuse even if JWT hasn't expired.
-    """
-    security_service = SecurityService(session)
+@router.get("/me", response_model=AccountInfo)
+async def me(login: Annotated[Login, Depends(get_login)]):
+    return AccountInfo.of(login.user)
 
-    # Decode token to get session ID
-    payload = security_service.decode_token(credentials.credentials)
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token"
+
+# ----------------------------------------------------------------- sessions
+
+@router.get("/sessions", response_model=List[SessionInfo])
+async def my_sessions(login: Annotated[Login, Depends(get_login)], db: Db):
+    """The devices where this account is logged in."""
+    sessions = await SecurityService(db).active_sessions(login.user.id)
+    return [SessionInfo.of(s, login.session.id) for s in sessions]
+
+
+@router.post("/sessions/{session_id}/revoke", response_model=Message)
+async def revoke_session(session_id: UUID, login: Annotated[Login, Depends(get_login)], db: Db):
+    """Log out one of your own devices."""
+    target = await db.get(UserSession, session_id)
+    if target is None or target.user_id != login.user.id or not target.is_valid:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="session_not_found")
+    await SecurityService(db).end_session(target, "revoked")
+    await accounts.audit(db, "session_revoked", actor=login.user.id, target_type="session", target_id=session_id)
+    return Message(message="revoked")
+
+
+# ---------------------------------------------------------------- passwords
+
+@router.post("/password", response_model=Message)
+async def change_password(body: PasswordChange, login: Annotated[Login, Depends(get_login)], db: Db):
+    """Change your password. Your other devices are logged out."""
+    try:
+        await accounts.change_password(
+            db, login.user, body.current_password, body.new_password, keep_session=login.session.id
         )
-
-    session_id = payload.get("sid")
-    if not session_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid token format"
-        )
-
-    # Invalidate session
-    success = await security_service.logout_user(UUID(session_id))
-
-    if not success:
-        logger.warning(f"Logout attempt with invalid session: {session_id}")
-        # Don't fail - token might already be expired
-        pass
-
-    logger.info(f"User logged out, session {session_id} invalidated")
-
-    return LogoutResponse()
+    except AccountError as e:
+        raise _fail(e)
+    return Message(message="password_changed")
 
 
-@router.get("/me", response_model=UserInfo, status_code=200)
-async def get_current_user_info(
-    current_user: User = Depends(get_current_user)
-):
+@router.post("/password-reset/request", response_model=Message, status_code=status.HTTP_202_ACCEPTED)
+async def request_password_reset(body: ResetRequest, request: Request, db: Db):
     """
-    Get current authenticated user's information.
-
-    **Response:**
-    Returns user profile data including role, organization, and last login.
-    Used by frontend to display user info and determine permissions.
+    Email a reset link if the address has an active account. The answer is the
+    same whether or not it does.
     """
-    return UserInfo.from_user(current_user)
+    await rate_limit.enforce(rate_limit.RESET_PER_IP, get_client_ip(request))
+    if await rate_limit.hit(rate_limit.RESET_PER_EMAIL, body.email) is None:
+        try:
+            await accounts.request_password_reset(db, body.email)
+        except mailer.EmailError:
+            pass  # logged by the mailer; the answer must not differ
+    return Message(message="if_account_exists_email_sent")
 
 
-@router.get("/sessions", response_model=List[SessionInfo], status_code=200)
-async def get_user_sessions(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-    current_user: User = Depends(get_current_researcher),
-    session: AsyncSession = Depends(get_session)
-):
-    """
-    Get active sessions for current user (researcher only).
-
-    **Purpose:**
-    Security monitoring - allows researchers to see all active logins
-    and detect unauthorized access.
-
-    **Response:**
-    List of active sessions with creation time, IP address, user agent,
-    and indication of current session.
-    """
-    security_service = SecurityService(session)
-
-    # Get current session ID from token
-    payload = security_service.decode_token(credentials.credentials)
-    current_session_id = UUID(payload["sid"]) if payload else None
-
-    # Get all active sessions for user
-    active_sessions = await security_service.get_user_sessions(current_user.id)
-
-    # Convert to response format
-    session_list = [
-        SessionInfo.from_session(user_session, current_session_id)
-        for user_session in active_sessions
-    ]
-
-    return session_list
+@router.post("/password-reset/confirm", response_model=LoginResponse)
+async def confirm_password_reset(body: TokenAndPassword, request: Request, db: Db):
+    """Set a new password with the emailed link, and log in."""
+    await rate_limit.enforce(rate_limit.TOKEN_PER_IP, get_client_ip(request))
+    try:
+        user = await accounts.reset_password(db, body.token, body.password)
+    except AccountError as e:
+        raise _fail(e)
+    return await _login_response(db, user)
 
 
-@router.post("/sessions/{session_id}/invalidate", status_code=200)
-async def invalidate_session(
-    session_id: UUID,
-    current_user: User = Depends(get_current_researcher),
-    session: AsyncSession = Depends(get_session)
-):
-    """
-    Invalidate a specific session (researcher only).
+# -------------------------------------------------------------- invitations
 
-    **Purpose:**
-    Allow researchers to remotely log out suspicious sessions
-    or clean up old sessions from shared computers.
-
-    **Security:**
-    Researchers can only invalidate their own sessions.
-    """
-    security_service = SecurityService(session)
-
-    # Verify session belongs to current user
-    user_sessions = await security_service.get_user_sessions(current_user.id)
-    session_ids = {s.id for s in user_sessions}
-
-    if session_id not in session_ids:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Session not found or access denied"
-        )
-
-    # Invalidate session
-    success = await security_service.logout_user(session_id)
-
-    if not success:
-        raise HTTPException(
-            status_code=status.HTTP_410_GONE,
-            detail="Session already invalid"
-        )
-
-    logger.info(f"Session {session_id} invalidated by user {current_user.id}")
-
-    return {"message": f"Session {session_id} invalidated successfully"}
+@router.get("/invitation", response_model=InvitationInfo)
+async def invitation(token: str, request: Request, db: Db):
+    """Who an invitation link is for, so the app can greet them."""
+    await rate_limit.enforce(rate_limit.TOKEN_PER_IP, get_client_ip(request))
+    details = await accounts.invitation_details(db, token)
+    if details is None:
+        raise HTTPException(status.HTTP_410_GONE, detail="link_invalid")
+    return InvitationInfo(**details)
 
 
-# === HEALTH CHECK ===
-
-@router.get("/health", status_code=200)
-async def auth_health_check():
-    """
-    Authentication service health check.
-
-    **Purpose:**
-    Verify authentication system is operational.
-    Used by monitoring systems and load balancers.
-    """
-    return {
-        "status": "healthy",
-        "service": "authentication",
-        "features": {
-            "jwt_auth": True,
-            "session_management": True,
-            "account_lockout": True,
-            "role_based_access": True,
-        }
-    }
+@router.post("/invitation/accept", response_model=LoginResponse)
+async def accept_invitation(body: TokenAndPassword, request: Request, db: Db):
+    """Choose a password with the invitation link, and log in."""
+    await rate_limit.enforce(rate_limit.TOKEN_PER_IP, get_client_ip(request))
+    try:
+        user = await accounts.accept_invitation(db, body.token, body.password)
+    except AccountError as e:
+        raise _fail(e)
+    return await _login_response(db, user)

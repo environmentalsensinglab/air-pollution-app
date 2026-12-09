@@ -23,8 +23,8 @@ class LegalDocument {
   final String? draftNotice;
 }
 
-/// "21 October 2026" / "21 באוקטובר 2026". Bump when any text below changes.
-String _updated(bool he) => he ? '21 באוקטובר 2026' : '21 October 2026';
+/// "9 December 2026" / "9 בדצמבר 2026". Bump when any text below changes.
+String _updated(bool he) => he ? '9 בדצמבר 2026' : '9 December 2026';
 
 class _Org {
   _Org(this.he, OrganizationInfo o)
@@ -72,18 +72,22 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
       ]),
       LegalSection('איזה מידע נאסף ולמה', bullets: [
         'שימוש רגיל: איננו שומרים עליכם מידע מזהה. יומן הבקשות בשרת רושם רק את סוג הבקשה, כתובת הדף ללא פרמטרים, קוד התשובה וזמן הטיפול. הוא אינו כולל כתובת IP ואינו כולל את מה שהקלדתם בחיפוש.',
-        'אבטחה: כאשר בקשה נחסמת כחשודה או מוגבלת בשל תדירות גבוהה, השרת רושם את כתובת ה-IP וסוג הדפדפן לצורך הגנה על השירות.',
+        'אבטחה: כאשר בקשה נחסמת כחשודה, השרת רושם את כתובת ה-IP וסוג הדפדפן לצורך הגנה על השירות. כדי להגביל ניסיונות חוזרים של התחברות ואיפוס סיסמה, השרת סופר בקשות לפי צורה מוצפנת של כתובת ה-IP וכתובת הדוא״ל (גיבוב עם מפתח, לא הכתובת עצמה), שנמחקת אוטומטית תוך שעה לכל היותר.',
         'חיפוש מקום: הטקסט שהקלדתם נשלח לשרת שלנו ומשם לשירות MapTiler כדי להציע מקומות. איננו שומרים אותו ביומן. תוצאות החיפוש נשמרות בזיכרון זמני עד 24 שעות, ללא קשר אליכם.',
         'מפה: אריחי המפה נטענים ישירות מ-MapTiler (על בסיס נתוני OpenStreetMap). לכן MapTiler מקבלת את כתובת ה-IP שלכם ואת האזור שאתם צופים בו, בכפוף למדיניות הפרטיות שלה.',
         'במכשיר שלכם: נשמרת העדפת השפה בלבד (אחסון מקומי), ללא עוגיות.',
         'נתוני החיישנים: המדידות מגיעות מחיישני PurpleAir ציבוריים בחוץ שבעליהם בחרו לפרסם את מיקומם. איננו מציגים פרטים אישיים של בעלי החיישנים. מי שמעוניין שחיישן יוסר מהתצוגה מוזמן לפנות אלינו.',
       ]),
       LegalSection('חשבונות צוות וחוקרים', paragraphs: [
-        'חלק קטן מהמשתמשים (צוות המעבדה וחוקרים מוזמנים) מקבלים חשבון. עבורם נשמרים שם, כתובת דוא״ל, תפקיד, גיבוב של הסיסמה (לא הסיסמה עצמה), מועדי התחברות, כתובת IP לצורכי אבטחה, ויומן פעולות מנהל. המידע משמש לבקרת גישה ולאחריותיות בלבד ונגיש לצוות המנהל של השירות.',
+        'חלק קטן מהמשתמשים (צוות המעבדה וחוקרים מוזמנים) מקבלים חשבון, בהזמנה בלבד. עבורם נשמרים שם, כתובת דוא״ל, ארגון (לא חובה), תפקיד, גיבוב של הסיסמה (לא הסיסמה עצמה), מועד ההתחברות האחרונה ומועד שינוי הסיסמה האחרון, ומספר ניסיונות ההתחברות הכושלים האחרונים.',
+        'כל התחברות יוצרת רשומת חיבור: מתי התחיל, מתי היה בשימוש לאחרונה ומתי יסתיים. רשומת החיבור אינה כוללת כתובת IP או פרטי מכשיר. קישורי הזמנה ואיפוס סיסמה הם חד־פעמיים ותקפים לזמן מוגבל; נשמרת רק צורה מוצפנת (גיבוב עם מפתח) של כל קישור.',
+        'יומן פעילות רושם אירועי חשבון (התחברויות, התחברויות כושלות, הזמנות, שינויי סיסמה) ופעולות מנהל, עם המועד והחשבון הנוגע בדבר. הוא אינו כולל כתובות IP או סיסמאות.',
+        'המידע משמש לבקרת גישה ולאחריותיות בלבד ונגיש לצוות המנהל של השירות.',
       ]),
       LegalSection('מי מקבל מידע', bullets: [
         'MapTiler: אריחי מפה והצעות חיפוש, כאמור למעלה.',
         'PurpleAir: אנחנו פונים אליה לקבלת נתוני חיישנים. איננו שולחים לה מידע על המשתמשים.',
+        'ספק הדוא״ל שלנו: דרכו נשלחות לבעלי החשבונות הודעות הזמנה ואיפוס סיסמה, ולכן הוא מקבל את שם הנמען, כתובת הדוא״ל שלו ואת תוכן ההודעה.',
         'ספק האחסון והרשת של האוניברסיטה, ככל שהם מתפעלים את השרת עבורנו.',
         'איננו מוכרים מידע ואיננו חולקים אותו לפרסום.',
       ]),
@@ -91,7 +95,9 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
         'מדידות החיישנים: עד 365 ימים (ניתן להגדרה על ידי המנהלים).',
         'יומני השרת: מתחלפים אוטומטית ונשמרים תקופה של שבועות בודדים.',
         'מטמון החיפוש: עד 24 שעות.',
-        'חשבונות צוות: עד להסרתם. יומן פעולות מנהל: עד שנה.',
+        'חשבונות צוות וחוקרים: עד להסרתם.',
+        'רשומות חיבור: נמחקות 30 ימים לאחר סיומן. קישורי הזמנה ואיפוס: נמחקים 7 ימים לאחר השימוש בהם או פקיעתם.',
+        'יומן הפעילות: עד שנה.',
       ]),
       LegalSection('הזכויות שלכם', paragraphs: [
         'לפי חוק הגנת הפרטיות, התשמ״א-1981, זכותכם לעיין במידע אישי שאנו מחזיקים עליכם, לבקש לתקנו או למחקו. מאחר שמשתמשים רגילים אינם מזוהים, זכויות אלה רלוונטיות בעיקר לחשבונות צוות. פנו אלינו בכתובת ${o.email}. ניתן גם לפנות לרשות להגנת הפרטיות.',
@@ -120,18 +126,22 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
     ]),
     LegalSection('What is collected, and why', bullets: [
       'Normal use: we do not keep information that identifies you. The server request log records only the kind of request, the page address without parameters, the result code and how long it took. It does not contain your IP address or anything you typed in search.',
-      'Security: when a request is blocked as suspicious or limited for being too frequent, the server records the IP address and browser type to protect the service.',
+      'Security: when a request is blocked as suspicious, the server records the IP address and browser type to protect the service. To limit repeated login and password-reset attempts, the server counts requests under a scrambled form of the IP address and email address (a keyed hash, not the address itself), which is deleted automatically within an hour.',
       'Place search: the text you type is sent to our server and from there to the MapTiler service to suggest places. We do not write it to any log. Search results are kept in a temporary cache for up to 24 hours, not linked to you.',
       'Map: map tiles are loaded directly from MapTiler (using OpenStreetMap data). MapTiler therefore receives your IP address and the area you are viewing, under its own privacy policy.',
       'On your device: only your language choice is stored (local storage). No cookies.',
       'Sensor data: measurements come from public outdoor PurpleAir sensors whose owners chose to publish their location. We do not show any personal details of the sensor owners. If you want a sensor removed from this display, contact us.',
     ]),
     LegalSection('Staff and researcher accounts', paragraphs: [
-      'A small number of users (lab staff and invited researchers) get an account. For them we keep a name, email address, role, a hash of the password (never the password itself), login times, the IP address for security, and a log of administrator actions. This is used only for access control and accountability and is visible to the administrators of the service.',
+      'A small number of users (lab staff and invited researchers) get an account, by invitation only. For them we keep a name, email address, organization (optional), role, a hash of the password (never the password itself), the time of the last login and of the last password change, and the number of recent failed login attempts.',
+      'Each login creates a session record: when it started, when it was last used and when it ends. Sessions do not record the IP address or the device. Invitation and password-reset links are single use and expire; only a scrambled form (a keyed hash) of each link is stored.',
+      'An activity log records account events (logins, failed logins, invitations, password changes) and administrator actions, with the time and the account involved. It does not record IP addresses or passwords.',
+      'This information is used only for access control and accountability, and is visible to the administrators of the service.',
     ]),
     LegalSection('Who receives information', bullets: [
       'MapTiler: map tiles and search suggestions, as described above.',
       'PurpleAir: we contact them to get sensor data. We send them no information about users.',
+      'Our email provider: invitation and password-reset emails to account holders are sent through it, so it receives the recipient\'s name, email address and the message.',
       'The hosting provider and the university network, to the extent they run the server for us.',
       'We do not sell information or share it for advertising.',
     ]),
@@ -139,7 +149,9 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
       'Sensor measurements: up to 365 days (an administrator can change this).',
       'Server logs: rotate automatically and are kept for a few weeks at most.',
       'Search cache: up to 24 hours.',
-      'Staff accounts: until removed. Administrator action log: up to one year.',
+      'Staff and researcher accounts: until removed.',
+      'Login sessions: deleted 30 days after they end. Invitation and reset links: deleted 7 days after they are used or expire.',
+      'Activity log: up to one year.',
     ]),
     LegalSection('Your rights', paragraphs: [
       'Under the Israeli Protection of Privacy Law, 5741-1981, you may ask to see personal information we hold about you, and to have it corrected or deleted. Because ordinary visitors are not identified, this mostly concerns staff accounts. Write to ${o.email}. You may also contact the Privacy Protection Authority.',

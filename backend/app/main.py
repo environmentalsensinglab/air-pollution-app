@@ -3,13 +3,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
 
 from app.core.config import settings
-from app.core.database import engine, Base
+from app.core import rate_limit
 from app.core.access_log import AccessLogMiddleware
-from app.core.security_middleware import SecurityMiddleware, rate_limiter
+from app.core.security_middleware import SecurityMiddleware
 from app.api.v1 import sensors as sensors_v1
 from app.api.v1 import readings as readings_v1
 from app.api.v1 import admin as admin_v1
@@ -18,18 +16,12 @@ from app.api.v1 import auth as auth_v1
 from app.api.v1 import map as map_v1
 from app.api.v1 import boxes as boxes_v1
 
-# Import ALL models so they're registered with Base.metadata
-# WHY: Base.metadata.create_all() needs to know about all models
-from app.models.monitored_sensor import MonitoredSensor
-from app.models.sensor import Sensor
-from app.models.reading import Reading
-from app.models.user import User, UserSession
-from app.models.alert import SensorAlert, EmailNotificationLog
-from app.models.api_key import APIKeyVersion, KeyRotationRequest, KeyOperationLog
+# Import every model so SQLAlchemy knows all tables and relationships.
+from app.models import api_key, polling, reading, sensor, user  # noqa: F401
 
 app = FastAPI(
     title="Air Quality Monitoring API",
-    description="Real-time air quality monitoring with dual-channel sensor support, health monitoring, and researcher authentication",
+    description="Real-time air quality from PurpleAir community sensors, with invitation-only researcher and administrator accounts",
     version="2.0.0",
     docs_url="/docs" if settings.debug else None,  # Disable docs in production
     redoc_url="/redoc" if settings.debug else None,
@@ -58,11 +50,10 @@ if settings.environment == "production":
 if settings.environment == "production":
     app.add_middleware(SecurityMiddleware)
 
-# 3. Rate Limiting
-app.state.limiter = rate_limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# Rate limits are applied per endpoint where they matter (login, password
+# reset, invitation links): app/core/rate_limit.py.
 
-# 4. CORS Middleware - Must be last for proper header handling
+# 3. CORS Middleware - Must be last for proper header handling
 # WHY: Web browsers block requests to different origins by default.
 #      Flutter web (localhost:3000) calling API (localhost:8000) needs this.
 # SECURITY: In production, restrict to your actual domains only
@@ -72,48 +63,27 @@ app.add_middleware(
     allow_credentials=settings.cors_allow_credentials,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
-    expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset"],
+    expose_headers=["Retry-After"],
 )
 
-# 5. Access log (added last = outermost, so it sees every request). Replaces
+# 4. Access log (added last = outermost, so it sees every request). Replaces
 # uvicorn's own access log, which prints the full URL including what people
 # type into the search box. Logs the path only.
 app.add_middleware(AccessLogMiddleware)
 
 
-@app.on_event("startup")
-async def startup():
-    """
-    Application startup initialization.
-
-    IMPORTANT: This uses Base.metadata.create_all() for development.
-    In production, use Alembic migrations instead.
-
-    To migrate to Alembic (RECOMMENDED):
-    1. Comment out the create_all line
-    2. Run: cd backend && alembic upgrade head
-    """
-    async with engine.begin() as conn:
-        # DEVELOPMENT ONLY - Use Alembic in production!
-        # await conn.run_sync(Base.metadata.drop_all) # Use with EXTREME caution
-        # await conn.run_sync(Base.metadata.create_all)  # Commented out - using Alembic migrations
-        pass
-
-    print("[OK] Using existing database schema from Alembic migration")
-
-
 @app.on_event("shutdown")
 async def shutdown():
     """Application shutdown cleanup"""
-    print("[INFO] Application shutting down...")
     await map_v1.close_http_client()
+    await rate_limit.close()
 
 
 # =============================================================================
 # API ROUTE REGISTRATION
 # =============================================================================
 
-# Authentication endpoints (new)
+# Accounts: login, sessions, invitations, passwords
 app.include_router(
     auth_v1.router,
     prefix=f"{settings.api_v1_prefix}/auth",
@@ -134,7 +104,7 @@ app.include_router(
     tags=["Readings"],
 )
 
-# Admin functions (will be protected with authentication)
+# Administrator functions (admin role only)
 app.include_router(
     admin_v1.router,
     prefix=f"{settings.api_v1_prefix}/admin",

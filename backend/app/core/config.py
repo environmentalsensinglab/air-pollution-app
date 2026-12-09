@@ -97,59 +97,52 @@ class Settings(BaseSettings):
         description="Host headers accepted in production (e.g. [\"api.example.com\"])"
     )
 
-    # JWT token settings
+    # === Accounts ===
     access_token_expire_hours: int = Field(
-        default=24,
-        description="JWT token expiration in hours"
+        default=12,
+        description="How long a login lasts, in hours"
     )
-
-    # Password security
     password_min_length: int = Field(
-        default=8,
-        description="Minimum password length"
+        default=10,
+        description="Minimum password length (bcrypt uses at most 72 bytes)"
     )
-
-    # Account security
     max_failed_login_attempts: int = Field(
         default=5,
-        description="Max failed login attempts before account lockout"
+        description="Wrong passwords in a row before the account is locked"
     )
-
     account_lockout_minutes: int = Field(
         default=30,
-        description="Account lockout duration in minutes"
+        description="How long a locked account stays locked"
+    )
+    invite_expire_hours: int = Field(
+        default=72,
+        description="How long an invitation link works"
+    )
+    password_reset_expire_minutes: int = Field(
+        default=60,
+        description="How long a password-reset link works"
+    )
+    audit_retention_days: int = Field(
+        default=365,
+        description="How long account and administrator actions are kept in the audit log"
+    )
+    public_app_url: str = Field(
+        default="http://localhost:8080",
+        description="Address of the web app, used in the links sent by email"
     )
 
-    # === Email Configuration ===
-    smtp_host: str = Field(
-        default="smtp.gmail.com",
-        description="SMTP server hostname"
+    # === Email (invitations, password resets) ===
+    email_backend: str = Field(
+        default="console",
+        pattern="^(console|smtp)$",
+        description="console = print emails in the API log (development); smtp = send them"
     )
-
-    smtp_port: int = Field(
-        default=587,
-        description="SMTP server port (587 for TLS, 465 for SSL)"
-    )
-
-    smtp_username: str = Field(
-        default="",
-        description="SMTP username (email address for Gmail)"
-    )
-
-    smtp_password: str = Field(
-        default="",
-        description="SMTP password (app password for Gmail)"
-    )
-
-    smtp_from_email: str = Field(
-        default="noreply@airquality.monitoring",
-        description="Email address to send from"
-    )
-
-    smtp_from_name: str = Field(
-        default="Air Quality Monitor",
-        description="Display name for sender"
-    )
+    smtp_host: str = Field(default="smtp.gmail.com", description="SMTP server")
+    smtp_port: int = Field(default=587, description="SMTP port; 587 uses STARTTLS (25 and 465 are often blocked)")
+    smtp_username: str = Field(default="", description="SMTP user (the lab Gmail address)")
+    smtp_password: str = Field(default="", description="SMTP password (a Gmail App Password)")
+    smtp_from_email: str = Field(default="", description="Sender address (defaults to SMTP_USERNAME)")
+    smtp_from_name: str = Field(default="Air Quality Monitor", description="Sender display name")
 
     # === Place search (MapTiler Geocoding) ===
     maptiler_server_key: str = Field(
@@ -218,6 +211,10 @@ class Settings(BaseSettings):
             problems.append("CORS_ORIGINS must list your real web origins, not \"*\"")
         if "*" in self.allowed_hosts:
             problems.append("ALLOWED_HOSTS must list your real API hostnames")
+        if self.email_backend == "smtp" and not (self.smtp_username and self.smtp_password):
+            problems.append("EMAIL_BACKEND=smtp needs SMTP_USERNAME and SMTP_PASSWORD")
+        if not self.public_app_url.startswith("https://"):
+            problems.append("PUBLIC_APP_URL must be the https:// address of the web app")
         if problems:
             raise ValueError("Refusing to start in production: " + "; ".join(problems))
         return self

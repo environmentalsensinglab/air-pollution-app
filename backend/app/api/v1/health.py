@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 
 from app.core.database import get_session
+from app.core.time import now_utc
 from app.core.cache import cache, CacheHealth
 
 
@@ -49,7 +50,7 @@ def _public_error(error: Optional[str]) -> Optional[str]:
 class HealthResponse(BaseModel):
     """Basic health check response."""
     status: str = Field(..., example="ok")
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=now_utc)
 
 
 class CacheStatusResponse(BaseModel):
@@ -80,7 +81,7 @@ class DetailedStatusResponse(BaseModel):
     - Should they retry later?
     """
     status: str = Field(..., example="operational")
-    timestamp: datetime = Field(default_factory=datetime.utcnow)
+    timestamp: datetime = Field(default_factory=now_utc)
     cache: CacheStatusResponse = Field(...)
     database: DatabaseStatusResponse = Field(...)
     overall_health: str = Field(..., example="healthy")
@@ -179,7 +180,7 @@ async def detailed_status(
     
     return DetailedStatusResponse(
         status=status,
-        timestamp=datetime.utcnow(),
+        timestamp=now_utc(),
         cache=CacheStatusResponse(
             health=cache_status.health.value,
             is_available=cache_status.is_available,
