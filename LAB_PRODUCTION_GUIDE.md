@@ -453,7 +453,9 @@ The API applies database migrations automatically when it starts. The first poll
 3. On the server: `docker compose -f docker-compose.prod.yml ps` shows all containers healthy.
 4. After 5 minutes the sensors on the map show current values.
 5. Check the logs for errors: `docker compose -f docker-compose.prod.yml logs --tail 100 api worker beat`.
-6. After the login phase (7a): create the first administrator from the server (the phase adds the command) and log in.
+6. Create the first administrator (the lab account) from the server, then log in at `https://<domain>`:
+   `docker compose -f docker-compose.prod.yml exec api python create_admin.py --email <lab address>`
+   It asks for a password (at least 10 characters). Other people are invited from the app.
 
 ### 6.7 Backups (set this up the same day)
 
@@ -881,7 +883,9 @@ These go in `.env.prod` on the server (template: `.env.prod.example`). Never com
 | `PURPLEAIR_BBOX_*` | First monitored area (Modiin by default); used once to create the first area, later areas are managed in the admin screens | Lab decision |
 | `MAPTILER_SERVER_KEY` | MapTiler key used by the server for place search | Item H |
 | `SEARCH_BBOX` | Area place search is limited to, `west,south,east,north` (default: Israel and surroundings) | Lab decision |
-| SMTP settings (host, port, user, password, sender) | Outgoing email (added in Phase 7a) | Item I |
+| `PUBLIC_APP_URL` | `https://<domain>`; invitation and password-reset links start with it | Same domain |
+| `EMAIL_BACKEND` | `smtp` in production (`console` only prints emails) | - |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_NAME` | Outgoing email for invitations and password resets; port 587 | Item I |
 | `DATA_ENCRYPTION_KEYS` | Encrypts stored PurpleAir keys (added in Phase 7c) | Generated once, stored in the vault |
 
 Build-time settings for the web and phone apps (not on the server):

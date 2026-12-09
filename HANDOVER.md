@@ -42,19 +42,20 @@ Guides in this repo: `README.md` (run and test), `LAB_PRODUCTION_GUIDE.md` (acco
 
 ## 4. Roadmap (v3)
 
-Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table, Hebrew and RTL, search, polling boxes, caching), Phase 2 (lab guide), Phase 8 (privacy policy, terms, accessibility statement), Phase 9 (Notebook design), Step 0 (university email and supervisor checklist).
+Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table, Hebrew and RTL, search, polling boxes, caching), Phase 2 (lab guide), Phase 8 (privacy policy, terms, accessibility statement), Phase 9 (Notebook design), Step 0 (university email and supervisor checklist), Step 0.5 (search and security fixes, PR #17).
 
-**Step 0.5: search fix and security fixes (`fix-search-and-security`)**: in review.
+**Step 0.5: search fix and security fixes (`fix-search-and-security`)**: merged.
 - Place search: MapTiler returns nothing when `country` is sent, so search is limited by a bounding box (`SEARCH_BBOX`) instead; empty answers are no longer cached for a day.
 - Hidden sensors, and sensors outside every active box, are filtered from every public endpoint. The unused raw endpoints (`/readings/latest`, `/readings/sensor/{id}`, `/map/sensors-in-bounds`) and the write endpoints are removed.
 - Public readings carry only the public fields (`PUBLIC_READING_FIELDS`); `serialize_reading(full=True)` keeps the rest for 7b.
 - Public status pages no longer show raw errors; `/` no longer shows the environment; the client IP is no longer read from headers a client can forge.
 - The scripts that contained PurpleAir keys, `utilities/` and `run_poller.py` are deleted. Dev Postgres and Redis listen on 127.0.0.1 only. `.env.example`, README (macOS) and the lab guide's dump steps are corrected.
 
-**Step 1: Phase 7a, accounts foundation: two PRs, backend (`phase-7a-auth`) then Flutter (`phase-7a-auth-app`)**
+**Step 1: Phase 7a, accounts foundation: two PRs, backend (`phase-7a-auth`) then Flutter (`phase-7a-auth-app`)**. Backend: in review. Flutter: next.
 - Audit result: the current auth code cannot work (every authenticated request returns 401 because of naive vs aware datetimes). The hidden-sensor and per-channel leaks were closed in step 0.5.
 - Also: no email addresses or IPs in login logs; session, lockout and password settings read from the configuration (12-hour sessions); `create_admin.py --email`.
-- Backend: `now_utc()` replacing about 47 `utcnow()` sites; migration (role constraint, unique lower(email), `must_change_password`, `deactivated_at`, `one_time_codes`, `audit_log`); `require_role` that reads the role from the database; Redis-backed rate limits on login and later export; invite flow and password change; `mailer.py` with console and SMTP backends; maintenance purge of expired sessions, codes and old audit rows; delete dead code (alerts, monitored sensors, `load_csv.py` and `services/ingestion.py` with pandas, the notebook, the empty `uv.lock`); Postgres service in CI with migrations-based integration tests.
+- Backend as built: invite-only accounts with roles `admin` and `researcher`; 12-hour sessions whose token carries no role (read from the database on each request); bcrypt; lockout after 5 wrong passwords for 30 minutes; invitation and **password reset by email** (single-use links, stored only as a keyed hash); password change logs out the other devices; `audit_log` without IPs; no IP or device stored on sessions; Redis fixed-window rate limits keyed by a hash of the IP or email (allowed if Redis is down); `create_admin.py --email` (`--reset-password`); `/api/v1/auth/*` and `/api/v1/admin/users` (list, invite); maintenance purges sessions 30 days after they end, links 7 days after use or expiry, audit rows after a year. Integration tests in `backend/tests/integration` run against Postgres when `TEST_DATABASE_URL` is set, and always in CI.
+- Planned: `now_utc()` replacing about 47 `utcnow()` sites; migration (role constraint, unique lower(email), `must_change_password`, `deactivated_at`, `one_time_codes`, `audit_log`); `require_role` that reads the role from the database; Redis-backed rate limits on login and later export; invite flow and password change; `mailer.py` with console and SMTP backends; maintenance purge of expired sessions, codes and old audit rows; delete dead code (alerts, monitored sensors, `load_csv.py` and `services/ingestion.py` with pandas, the notebook, the empty `uv.lock`); Postgres service in CI with migrations-based integration tests.
 - Flutter: auth provider, login, accept-invite and change-password screens, an Account section on the About tab.
 - Update the privacy policy and accessibility text in both languages.
 

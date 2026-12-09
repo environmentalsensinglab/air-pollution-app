@@ -192,28 +192,32 @@ def poll_purpleair(self):
 
 @app.task(name="app.workers.celery_app.run_maintenance")
 def run_maintenance():
-    """Daily housekeeping: delete readings older than DATA_RETENTION_DAYS."""
+    """Daily housekeeping: expired readings, and account data past its keep time."""
     import asyncio
     import logging
 
     from app.core.cache import cache
-    from app.core.database import engine
+    from app.core.database import AsyncSessionLocal, engine
+    from app.services.maintenance import purge_account_data
     from app.workers.purpleair_poller import PurpleAirPoller
 
     logger = logging.getLogger(__name__)
 
-    async def _run() -> int:
+    async def _run() -> dict:
         poller = PurpleAirPoller()
         try:
-            return await poller._cleanup_old_readings()
+            readings = await poller._cleanup_old_readings()
+            async with AsyncSessionLocal() as db:
+                purged = await purge_account_data(db)
+            return {"deleted_readings": readings, **purged}
         finally:
             await poller.close()
             await cache.close()
             await engine.dispose()
 
-    deleted = asyncio.run(_run())
-    logger.info(f"Maintenance done: {deleted} expired readings deleted")
-    return {"deleted_readings": deleted}
+    result = asyncio.run(_run())
+    logger.info(f"Maintenance done: {result}")
+    return result
 
 
 # ============================================================================

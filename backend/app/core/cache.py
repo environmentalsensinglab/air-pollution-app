@@ -50,6 +50,7 @@ import redis.asyncio as redis
 from redis.exceptions import RedisError, ConnectionError as RedisConnectionError
 
 from app.core.config import settings
+from app.core.time import now_utc
 
 
 logger = logging.getLogger(__name__)
@@ -213,7 +214,7 @@ class AsyncCache:
             # Test connection
             await self._client.ping()
             
-            self._last_successful = datetime.utcnow()
+            self._last_successful = now_utc()
             self._last_error = None
             logger.info("Redis cache connected successfully")
             
@@ -319,7 +320,7 @@ class AsyncCache:
                 serialized
             )
             
-            self._last_successful = datetime.utcnow()
+            self._last_successful = now_utc()
             return True
             
         except (RedisError, TypeError) as e:

@@ -1,454 +1,232 @@
 """
-Security Service - Authentication, Password Hashing, and JWT Management
+Passwords, access tokens and login sessions.
 
-Handles all security-related operations for the air quality monitoring system.
-Implements JWT token authentication with BCrypt password hashing.
+- Passwords: bcrypt (work factor 12). bcrypt reads at most 72 bytes, so longer
+  passwords are refused instead of silently cut.
+- Access token: a signed JWT that names the user and the login session. It
+  carries no role: the role is read from the database on every request, so a
+  change of role or a deactivation takes effect at once.
+- Session: a row in user_sessions. Logging out, changing the password or an
+  administrator's action ends it, and the token stops working immediately.
+- Lockout: after MAX_FAILED_LOGIN_ATTEMPTS wrong passwords in a row the account
+  is locked for ACCOUNT_LOCKOUT_MINUTES.
 
-KEY FEATURES:
-- BCrypt password hashing with salt rounds
-- JWT token generation and validation
-- Session management with token blacklisting
-- Account lockout protection against brute force
-- Role-based access control helpers
-
-USER SPECIFICATIONS:
-- JWT tokens for authentication
-- Single researcher account model
-- Simple authentication without complex session management
-
-SECURITY STANDARDS:
-- OWASP-compliant password hashing (BCrypt)
-- JWT with secure random secrets
-- Account lockout after failed attempts
-- Secure token expiration handling
+Nothing here logs an email address, an IP address or a password.
 """
 
-import secrets
 import logging
-from datetime import datetime, timedelta
-from typing import Optional, Dict, Any, List
+import secrets
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import List, Optional, Tuple
 from uuid import UUID
 
 import bcrypt
 from jose import JWTError, jwt
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.user import User, UserSession
+from app.core.time import now_utc
+from app.models.user import NO_PASSWORD, User, UserSession
 
 logger = logging.getLogger(__name__)
 
+ALGORITHM = "HS256"
+BCRYPT_ROUNDS = 12
+MAX_PASSWORD_BYTES = 72
+# last_activity is written at most this often, not on every request.
+ACTIVITY_WRITE_INTERVAL = timedelta(minutes=1)
+
+
+# ------------------------------------------------------------------ passwords
+
+def hash_password(password: str) -> str:
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode("utf-8")
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    if not hashed or hashed == NO_PASSWORD:
+        return False
+    try:
+        return bcrypt.checkpw(password.encode("utf-8"), hashed.encode("utf-8"))
+    except ValueError:
+        return False
+
+
+_dummy_hash: Optional[str] = None
+
+
+def burn_password_check(password: str) -> None:
+    """Spend the same time as a real check, so an unknown email can't be told
+    apart from a wrong password by how long the answer takes."""
+    global _dummy_hash
+    if _dummy_hash is None:
+        _dummy_hash = hash_password(secrets.token_urlsafe(16))
+    verify_password(password, _dummy_hash)
+
+
+def password_problem(password: str, email: str = "") -> Optional[str]:
+    """Why [password] can't be used, or None. The codes are translated by the app."""
+    if len(password) < settings.password_min_length:
+        return "too_short"
+    if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        return "too_long"
+    if email and password.strip().lower() == email.strip().lower():
+        return "same_as_email"
+    return None
+
+
+# --------------------------------------------------------------------- tokens
+
+def create_access_token(user_id: UUID, session: UserSession) -> str:
+    claims = {
+        "sub": str(user_id),
+        "sid": str(session.id),
+        "jti": session.jwt_token_id,
+        "iat": int(session.created_at.timestamp()),
+        "exp": int(session.expires_at.timestamp()),
+    }
+    return jwt.encode(claims, settings.secret_key, algorithm=ALGORITHM)
+
+
+def decode_token(token: str) -> Optional[dict]:
+    try:
+        claims = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])
+    except JWTError:
+        return None
+    if not all(k in claims for k in ("sub", "sid", "jti", "exp")):
+        return None
+    try:
+        UUID(claims["sub"]), UUID(claims["sid"])
+    except ValueError:
+        return None
+    return claims
+
+
+# ------------------------------------------------------------------- sessions
+
+class LoginFailed(Exception):
+    """Wrong email or password, or an account that can't log in.
+    [locked] is True when the account is (now) locked."""
+
+    def __init__(self, user: Optional[User] = None, locked: bool = False):
+        super().__init__("login failed")
+        self.user = user
+        self.locked = locked
+
+
+@dataclass
+class LoginResult:
+    user: User
+    session: UserSession
+    access_token: str
+    expires_in: int
+
 
 class SecurityService:
-    """
-    Core security service for authentication and authorization.
-
-    Provides a clean interface for password hashing, JWT tokens,
-    and user session management.
-    """
-
-    # Security configuration
-    ALGORITHM = "HS256"
-    ACCESS_TOKEN_EXPIRE_HOURS = 24
-    PASSWORD_SALT_ROUNDS = 12  # BCrypt work factor (increases with computing power)
-    MAX_FAILED_ATTEMPTS = 5
-    LOCKOUT_DURATION_MINUTES = 30
-
     def __init__(self, session: AsyncSession):
-        self.session = session
+        self.db = session
 
-    # === PASSWORD MANAGEMENT ===
+    async def user_by_email(self, email: str) -> Optional[User]:
+        result = await self.db.execute(select(User).where(User.email == email.strip().lower()))
+        return result.scalar_one_or_none()
 
-    @staticmethod
-    def hash_password(password: str) -> str:
-        """
-        Hash password using BCrypt with salt.
-
-        Args:
-            password: Plain text password
-
-        Returns:
-            BCrypt hash string (safe to store in database)
-
-        Security Notes:
-        - Uses 12 salt rounds (secure as of 2024)
-        - BCrypt automatically generates unique salt
-        - Result includes salt + hash (no separate storage needed)
-        """
-        password_bytes = password.encode('utf-8')
-        salt = bcrypt.gensalt(rounds=SecurityService.PASSWORD_SALT_ROUNDS)
-        hashed = bcrypt.hashpw(password_bytes, salt)
-        return hashed.decode('utf-8')
-
-    @staticmethod
-    def verify_password(password: str, hashed_password: str) -> bool:
-        """
-        Verify password against stored hash.
-
-        Args:
-            password: Plain text password to verify
-            hashed_password: BCrypt hash from database
-
-        Returns:
-            True if password matches, False otherwise
-
-        Security Notes:
-        - Constant-time comparison prevents timing attacks
-        - BCrypt handles salt extraction automatically
-        """
-        try:
-            password_bytes = password.encode('utf-8')
-            hashed_bytes = hashed_password.encode('utf-8')
-            return bcrypt.checkpw(password_bytes, hashed_bytes)
-        except (ValueError, TypeError) as e:
-            logger.warning(f"Password verification failed: {e}")
-            return False
-
-    # === JWT TOKEN MANAGEMENT ===
-
-    @classmethod
-    def create_access_token(
-        cls,
-        user_id: UUID,
-        session_id: UUID,
-        expires_delta: Optional[timedelta] = None
-    ) -> str:
-        """
-        Create JWT access token for authenticated user.
-
-        Args:
-            user_id: UUID of the authenticated user
-            session_id: UUID of the user session (for token blacklisting)
-            expires_delta: Custom token expiration (optional)
-
-        Returns:
-            JWT token string
-
-        Token Claims:
-        - sub: User ID (subject)
-        - sid: Session ID (for blacklisting)
-        - jti: JWT ID (unique token identifier)
-        - exp: Expiration timestamp
-        - iat: Issued at timestamp
-        - role: User role for authorization
-        """
-        if expires_delta:
-            expire = datetime.utcnow() + expires_delta
-        else:
-            expire = datetime.utcnow() + timedelta(hours=cls.ACCESS_TOKEN_EXPIRE_HOURS)
-
-        # Create JWT payload
-        to_encode = {
-            "sub": str(user_id),  # Subject (user ID)
-            "sid": str(session_id),  # Session ID
-            "jti": secrets.token_urlsafe(16),  # JWT ID (for blacklisting)
-            "exp": expire,  # Expiration time
-            "iat": datetime.utcnow(),  # Issued at
-            "role": "researcher",  # Role (can be dynamic later)
-        }
-
-        # Sign JWT with secret key
-        encoded_jwt = jwt.encode(
-            to_encode,
-            settings.SECRET_KEY,
-            algorithm=cls.ALGORITHM
-        )
-
-        return encoded_jwt
-
-    @classmethod
-    def decode_token(cls, token: str) -> Optional[Dict[str, Any]]:
-        """
-        Decode and validate JWT token.
-
-        Args:
-            token: JWT token string
-
-        Returns:
-            Token payload if valid, None if invalid
-
-        Validation:
-        - Signature verification
-        - Expiration check
-        - Required claims presence
-        """
-        try:
-            payload = jwt.decode(
-                token,
-                settings.SECRET_KEY,
-                algorithms=[cls.ALGORITHM]
-            )
-
-            # Verify required claims exist
-            required_claims = ["sub", "sid", "jti", "exp", "role"]
-            if not all(claim in payload for claim in required_claims):
-                logger.warning("JWT missing required claims")
-                return None
-
-            return payload
-
-        except JWTError as e:
-            logger.warning(f"JWT validation failed: {e}")
-            return None
-
-    async def get_current_user(self, token: str) -> Optional[User]:
-        """
-        Get current user from JWT token.
-
-        Args:
-            token: JWT access token
-
-        Returns:
-            User object if token is valid and session is active, None otherwise
-
-        Validation Steps:
-        1. Decode JWT token
-        2. Verify session is still active
-        3. Load user from database
-        4. Check user account status
-        """
-        # Decode token
-        payload = self.decode_token(token)
-        if not payload:
-            return None
-
-        # Extract user and session IDs
-        user_id = payload.get("sub")
-        session_id = payload.get("sid")
-
-        if not user_id or not session_id:
-            return None
-
-        try:
-            # Check if session is still valid
-            session_stmt = select(UserSession).where(
-                UserSession.id == UUID(session_id)
-            ).where(
-                UserSession.is_active == True
-            )
-
-            session_result = await self.session.execute(session_stmt)
-            user_session = session_result.scalar_one_or_none()
-
-            if not user_session or user_session.is_expired:
-                logger.info(f"Session {session_id} is invalid or expired")
-                return None
-
-            # Load user
-            user_stmt = select(User).where(User.id == UUID(user_id))
-            user_result = await self.session.execute(user_stmt)
-            user = user_result.scalar_one_or_none()
-
-            if not user or not user.is_active or user.is_locked:
-                logger.info(f"User {user_id} is inactive or locked")
-                return None
-
-            # Update session last activity
-            user_session.last_activity = datetime.utcnow()
-            await self.session.commit()
-
-            return user
-
-        except (ValueError, Exception) as e:
-            logger.error(f"Error validating user session: {e}")
-            return None
-
-    # === AUTHENTICATION ===
-
-    async def authenticate_user(
-        self,
-        email: str,
-        password: str,
-        ip_address: str,
-        user_agent: Optional[str] = None
-    ) -> Optional[Dict[str, Any]]:
-        """
-        Authenticate user with email and password.
-
-        Args:
-            email: User email address
-            password: Plain text password
-            ip_address: Client IP address
-            user_agent: Client user agent string (optional)
-
-        Returns:
-            Authentication result dictionary with user and tokens, or None if failed
-
-        Security Features:
-        - Account lockout after failed attempts
-        - Failed attempt tracking
-        - Session creation and tracking
-        """
-        # Find user by email
-        user_stmt = select(User).where(User.email == email)
-        result = await self.session.execute(user_stmt)
-        user = result.scalar_one_or_none()
-
-        if not user:
-            # Log failed attempt (email not found)
-            logger.warning(f"Login attempt with unknown email: {email} from {ip_address}")
-            return None
-
-        # Check if account is locked
+    async def authenticate(self, email: str, password: str) -> LoginResult:
+        """Check the password and start a session. Raises LoginFailed."""
+        user = await self.user_by_email(email)
+        if user is None or not user.can_log_in:
+            burn_password_check(password)
+            raise LoginFailed(user)
         if user.is_locked:
-            logger.warning(f"Login attempt on locked account: {email} from {ip_address}")
-            return None
+            burn_password_check(password)
+            raise LoginFailed(user, locked=True)
 
-        # Check if account is active
-        if not user.is_active:
-            logger.warning(f"Login attempt on inactive account: {email} from {ip_address}")
-            return None
-
-        # Verify password
-        if not self.verify_password(password, user.hashed_password):
-            # Increment failed attempts
+        if not verify_password(password, user.hashed_password):
             user.failed_login_attempts += 1
+            locked = user.failed_login_attempts >= settings.max_failed_login_attempts
+            if locked:
+                user.locked_until = now_utc() + timedelta(minutes=settings.account_lockout_minutes)
+                user.failed_login_attempts = 0
+            await self.db.commit()
+            raise LoginFailed(user, locked=locked)
 
-            # Lock account if too many failures
-            if user.failed_login_attempts >= self.MAX_FAILED_ATTEMPTS:
-                user.locked_until = datetime.utcnow() + timedelta(
-                    minutes=self.LOCKOUT_DURATION_MINUTES
-                )
-                logger.warning(f"Account locked due to failed attempts: {email}")
-
-            await self.session.commit()
-            logger.warning(f"Failed login attempt for {email} from {ip_address}")
-            return None
-
-        # Successful authentication - reset failed attempts
         user.failed_login_attempts = 0
         user.locked_until = None
-        user.last_login = datetime.utcnow()
-        user.last_login_ip = ip_address
+        user.last_login = now_utc()
+        return await self.start_session(user)
 
-        # Create new session
+    async def start_session(self, user: User) -> LoginResult:
+        started = now_utc()
         session = UserSession(
             user_id=user.id,
-            jwt_token_id=secrets.token_urlsafe(16),
-            ip_address=ip_address,
-            user_agent=user_agent,
-            expires_at=datetime.utcnow() + timedelta(hours=self.ACCESS_TOKEN_EXPIRE_HOURS)
+            jwt_token_id=secrets.token_urlsafe(16)[:36],
+            created_at=started,
+            expires_at=started + timedelta(hours=settings.access_token_expire_hours),
+            last_activity=started,
+            is_active=True,
+        )
+        self.db.add(session)
+        await self.db.commit()
+        await self.db.refresh(session)
+        return LoginResult(
+            user=user,
+            session=session,
+            access_token=create_access_token(user.id, session),
+            expires_in=int((session.expires_at - started).total_seconds()),
         )
 
-        self.session.add(session)
-        await self.session.commit()
-        await self.session.refresh(session)
+    async def resolve_token(self, token: str) -> Optional[Tuple[User, UserSession]]:
+        """The user and session behind a token, or None if it may not be used."""
+        claims = decode_token(token)
+        if claims is None:
+            return None
+        session = await self.db.get(UserSession, UUID(claims["sid"]))
+        if (
+            session is None
+            or not session.is_valid
+            or str(session.user_id) != claims["sub"]
+            or session.jwt_token_id != claims["jti"]
+        ):
+            return None
+        user = await self.db.get(User, session.user_id)
+        if user is None or not user.can_log_in or user.is_locked:
+            return None
+        now = now_utc()
+        if session.last_activity is None or now - session.last_activity > ACTIVITY_WRITE_INTERVAL:
+            session.last_activity = now
+            await self.db.commit()
+        return user, session
 
-        # Generate access token
-        access_token = self.create_access_token(
-            user_id=user.id,
-            session_id=session.id
-        )
-
-        logger.info(f"Successful login for {email} from {ip_address}")
-
-        return {
-            "access_token": access_token,
-            "token_type": "bearer",
-            "expires_in": self.ACCESS_TOKEN_EXPIRE_HOURS * 3600,  # seconds
-            "user": user,
-            "session_id": session.id,
-        }
-
-    async def logout_user(self, session_id: UUID) -> bool:
-        """
-        Logout user by invalidating their session.
-
-        Args:
-            session_id: UUID of the session to invalidate
-
-        Returns:
-            True if session was found and invalidated, False otherwise
-        """
-        stmt = select(UserSession).where(UserSession.id == session_id)
-        result = await self.session.execute(stmt)
-        session = result.scalar_one_or_none()
-
-        if not session:
-            return False
-
-        # Invalidate session
-        session.is_active = False
-        session.invalidated_at = datetime.utcnow()
-        session.invalidation_reason = "logout"
-
-        await self.session.commit()
-        logger.info(f"Session {session_id} invalidated via logout")
-        return True
-
-    # === SESSION MANAGEMENT ===
-
-    async def cleanup_expired_sessions(self) -> int:
-        """
-        Clean up expired sessions from database.
-
-        Returns:
-            Number of sessions cleaned up
-        """
-        cutoff_time = datetime.utcnow()
-
-        # Find expired sessions
-        stmt = select(UserSession).where(
-            UserSession.expires_at < cutoff_time
-        ).where(
-            UserSession.is_active == True
-        )
-
-        result = await self.session.execute(stmt)
-        expired_sessions = result.scalars().all()
-
-        # Mark as expired
-        for session in expired_sessions:
+    async def end_session(self, session: UserSession, reason: str) -> None:
+        if session.is_active:
             session.is_active = False
-            session.invalidated_at = datetime.utcnow()
-            session.invalidation_reason = "expired"
+            session.invalidated_at = now_utc()
+            session.invalidation_reason = reason
+            await self.db.commit()
 
-        if expired_sessions:
-            await self.session.commit()
-            logger.info(f"Cleaned up {len(expired_sessions)} expired sessions")
-
-        return len(expired_sessions)
-
-    async def get_user_sessions(self, user_id: UUID) -> List[UserSession]:
-        """
-        Get active sessions for a user (for security monitoring).
-
-        Args:
-            user_id: UUID of the user
-
-        Returns:
-            List of active sessions for the user
-        """
+    async def end_sessions(self, user_id: UUID, reason: str, keep: Optional[UUID] = None) -> int:
+        """End every active session of a user, except [keep]. Returns how many."""
         stmt = (
-            select(UserSession)
-            .where(UserSession.user_id == user_id)
-            .where(UserSession.is_active == True)
-            .order_by(UserSession.last_activity.desc())
+            update(UserSession)
+            .where(UserSession.user_id == user_id, UserSession.is_active.is_(True))
+            .values(is_active=False, invalidated_at=now_utc(), invalidation_reason=reason)
         )
+        if keep is not None:
+            stmt = stmt.where(UserSession.id != keep)
+        result = await self.db.execute(stmt)
+        await self.db.commit()
+        return result.rowcount or 0
 
-        result = await self.session.execute(stmt)
-        return result.scalars().all()
-
-    # === AUTHORIZATION HELPERS ===
-
-    @staticmethod
-    def require_role(required_role: str):
-        """
-        Decorator for endpoints that require specific role.
-
-        Args:
-            required_role: Role required to access endpoint
-
-        Returns:
-            Decorator function
-        """
-        def decorator(func):
-            func._required_role = required_role
-            return func
-        return decorator
-
-    @staticmethod
-    def require_researcher(func):
-        """Decorator for researcher-only endpoints"""
-        return SecurityService.require_role("researcher")(func)
+    async def active_sessions(self, user_id: UUID) -> List[UserSession]:
+        now = now_utc()
+        result = await self.db.execute(
+            select(UserSession)
+            .where(
+                UserSession.user_id == user_id,
+                UserSession.is_active.is_(True),
+                UserSession.expires_at > now,
+            )
+            .order_by(UserSession.created_at.desc())
+        )
+        return list(result.scalars().all())

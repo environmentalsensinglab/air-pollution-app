@@ -35,7 +35,17 @@ cp backend/.env.example backend/.env   # then set PURPLEAIR_API_KEY and SECRET_K
 docker compose up -d                   # Postgres + Redis
 cd backend
 alembic upgrade head                   # create/upgrade the schema
-python create_admin.py                 # researcher account (optional)
+python create_admin.py --email you@example.org   # first admin account
+```
+
+`create_admin.py` asks for a password (at least 10 characters). Run it again with another address to add or promote an admin, or with `--reset-password` to set a new password for an existing account. Other people are invited from the app by an admin: with `EMAIL_BACKEND=console` (the default) the invitation email, link included, is printed in terminal 1 instead of being sent.
+
+**Before a migration on a database with data, back it up:**
+
+```bash
+docker compose exec -T postgres pg_dump -U air_user -Fc air_db > backup-$(date +%Y%m%d-%H%M).dump
+alembic upgrade head
+# to restore: docker compose exec -T postgres pg_restore -U air_user -d air_db --clean < backup-....dump
 ```
 
 ### Running (4 terminals, venv activated in the backend ones)
@@ -74,7 +84,16 @@ cd backend && python -m pytest -q      # no Docker or .env needed
 cd mobile && flutter test
 ```
 
-CI (`.github/workflows/ci.yml`) runs both on every push, plus a production Docker image build and a Flutter web release build.
+The tests in `backend/tests/integration` (migrations, accounts, the SQL queries) need a real PostgreSQL and are skipped unless `TEST_DATABASE_URL` is set. They wipe that database, so use a separate one whose name contains `test`:
+
+```bash
+docker compose exec -T postgres psql -U air_user -d air_db -c "CREATE DATABASE air_test;"   # once
+TEST_DATABASE_URL=postgresql+asyncpg://air_user:air_password@localhost:5433/air_test python -m pytest -q
+```
+
+(PowerShell: `$env:TEST_DATABASE_URL="postgresql+asyncpg://..."` and then `python -m pytest -q`.)
+
+CI (`.github/workflows/ci.yml`) runs both on every push, the integration tests included (against its own throwaway Postgres), plus a production Docker image build and a Flutter web release build.
 
 ## Production deployment (web)
 
