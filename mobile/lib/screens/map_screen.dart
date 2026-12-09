@@ -5,6 +5,8 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'
+    show KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -34,6 +36,16 @@ class _MapScreenState extends State<MapScreen> {
   final MapController _mapController = MapController();
   final FocusNode _searchFocus = FocusNode();
 
+  // Place suggestions under the search box. They are drawn as the last layer
+  // of this screen's own body (not in an Overlay): on the web the
+  // accessibility layer stacks overlay content *under* the page, so clicks on
+  // an Autocomplete overlay fell through to the chips and the map.
+  final LayerLink _searchLink = LayerLink();
+  final ValueNotifier<_SearchOptions> _options = ValueNotifier(
+    const _SearchOptions(),
+  );
+  String _queriedText = '';
+
   // Lets the user turn the color surface off for maximum responsiveness.
   bool _showHeatmap = true;
   // Tracks the last viewport move we applied, so non-viewport provider updates
@@ -43,6 +55,7 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void initState() {
     super.initState();
+    _searchController.addListener(_onSearchTextChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<MapViewProvider>().addListener(_onMapViewChanged);
     });
@@ -51,8 +64,10 @@ class _MapScreenState extends State<MapScreen> {
   @override
   void dispose() {
     context.read<MapViewProvider>().removeListener(_onMapViewChanged);
+    _searchController.removeListener(_onSearchTextChanged);
     _searchController.dispose();
     _searchFocus.dispose();
+    _options.dispose();
     _mapController.dispose();
     super.dispose();
   }
@@ -85,11 +100,17 @@ class _MapScreenState extends State<MapScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          _buildSearchBar(),
-          _buildParameterSelector(),
-          Expanded(child: _buildMap()),
+          Column(
+            children: [
+              _buildSearchBar(),
+              _buildParameterSelector(),
+              Expanded(child: _buildMap()),
+            ],
+          ),
+          // Last, so it is on top for painting, clicks and screen readers.
+          _buildSuggestions(),
         ],
       ),
       floatingActionButton: FloatingActionButton(
@@ -209,14 +230,129 @@ class _MapScreenState extends State<MapScreen> {
     }
   }
 
-  /// Enter pressed before the suggestions arrived: wait for them and take the
-  /// top one (a city when there is one).
+  /// The text changed: ask for suggestions (debounced in [_suggest]).
+  void _onSearchTextChanged() {
+    final text = _searchController.text;
+    // Cursor moves and selection changes also notify; only text matters.
+    if (text == _queriedText) return;
+    _queriedText = text;
+    _suggest(text, delay: const Duration(milliseconds: 150)).then((results) {
+      // A newer keystroke wins over an older answer.
+      if (!mounted || _searchController.text != text) return;
+      _options.value = _SearchOptions(results);
+    });
+  }
+
+  /// A suggestion was picked (click, tap, Enter or a screen reader).
+  void _choose(PlaceSuggestion place) {
+    _queriedText = place.name; // don't search again for the chosen name
+    _searchController.value = TextEditingValue(
+      text: place.name,
+      selection: TextSelection.collapsed(offset: place.name.length),
+    );
+    _options.value = const _SearchOptions();
+    _goTo(place);
+  }
+
+  /// Enter: take the highlighted suggestion; if none has arrived yet, wait
+  /// for them and take the top one (a city when there is one).
   Future<void> _submit(String text) async {
+    final open = _options.value;
+    if (open.items.isNotEmpty) {
+      _choose(open.items[open.highlighted]);
+      return;
+    }
     final query = text.trim();
     if (query.length < 2) return;
     final ready = _loadedFor != null && _loadedText == query;
     final results = ready ? _loadedFor! : await _suggest(query);
-    if (results.isNotEmpty && mounted) _goTo(results.first);
+    if (results.isNotEmpty && mounted) _choose(results.first);
+  }
+
+  /// Arrow keys move the highlight, Escape closes the list. Other keys (and
+  /// these keys while the list is closed) go to the text field as usual.
+  KeyEventResult _onSearchKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final open = _options.value;
+    final n = open.items.length;
+    if (n == 0) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _options.value = _SearchOptions(open.items, (open.highlighted + 1) % n);
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      _options.value = _SearchOptions(
+        open.items,
+        (open.highlighted - 1 + n) % n,
+      );
+    } else if (key == LogicalKeyboardKey.escape) {
+      _options.value = const _SearchOptions();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// The suggestion list, placed right under the search box.
+  Widget _buildSuggestions() {
+    return Positioned(
+      left: 0,
+      top: 0,
+      child: CompositedTransformFollower(
+        link: _searchLink,
+        showWhenUnlinked: false,
+        targetAnchor: Alignment.bottomLeft,
+        offset: const Offset(0, 4),
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_options, _searchFocus]),
+          builder: (context, _) {
+            final open = _options.value;
+            final width = _searchLink.leaderSize?.width;
+            if (!_searchFocus.hasFocus || open.items.isEmpty || width == null) {
+              return const SizedBox.shrink();
+            }
+            final scheme = Theme.of(context).colorScheme;
+            // Part of the text field for "tap outside": a click on a
+            // suggestion must not first unfocus the field and close the list.
+            return TextFieldTapRegion(
+              child: Material(
+                elevation: 0,
+                color: scheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(4),
+                  side: BorderSide(color: scheme.outlineVariant),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints.tightFor(
+                    width: width,
+                  ).copyWith(maxHeight: 360),
+                  child: ListView.builder(
+                    padding: EdgeInsets.zero,
+                    shrinkWrap: true,
+                    itemCount: open.items.length,
+                    itemBuilder: (context, i) {
+                      final s = open.items[i];
+                      return ListTile(
+                        key: ValueKey('suggestion-$i'),
+                        dense: true,
+                        selected: i == open.highlighted,
+                        selectedTileColor: scheme.secondaryContainer,
+                        leading: Icon(_iconFor(s.kind)),
+                        title: Text(s.name),
+                        subtitle: s.context.isEmpty ? null : Text(s.context),
+                        onTap: () => _choose(s),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   IconData _iconFor(PlaceKind kind) {
@@ -241,104 +377,44 @@ class _MapScreenState extends State<MapScreen> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              LayoutBuilder(
-                builder: (context, constraints) => RawAutocomplete<PlaceSuggestion>(
-                  textEditingController: _searchController,
-                  focusNode: _searchFocus,
-                  displayStringForOption: (s) => s.name,
-                  optionsBuilder: (value) => _suggest(
-                    value.text,
-                    delay: const Duration(milliseconds: 150),
-                  ),
-                  onSelected: _goTo,
-                  fieldViewBuilder: (context, controller, focusNode, onSubmitted) {
-                    return TextField(
-                      controller: controller,
-                      focusNode: focusNode,
-                      textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        hintText: t.searchHint,
-                        prefixIcon: const Icon(Icons.location_on),
-                        // Rebuild ONLY the clear button as the user types,
-                        // not the whole map.
-                        suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: controller,
-                          builder: (context, value, _) {
-                            if (value.text.isEmpty)
-                              return const SizedBox.shrink();
-                            return IconButton(
-                              tooltip: t.clearAll,
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                controller.clear();
-                                locationProvider.clearSearch();
-                                locationProvider.clearPins();
-                                context
-                                    .read<SensorProvider>()
-                                    .fetchLatestReadings();
-                              },
-                            );
-                          },
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                        ),
-                      ),
-                      onSubmitted: (text) {
-                        // Picks the highlighted suggestion when the list is open.
-                        onSubmitted();
-                        if (_loadedFor == null || _loadedFor!.isEmpty)
-                          _submit(text);
-                      },
-                    );
-                  },
-                  optionsViewBuilder: (context, onSelected, options) {
-                    final scheme = Theme.of(context).colorScheme;
-                    final highlighted = AutocompleteHighlightedOption.of(
-                      context,
-                    );
-                    return Align(
-                      alignment: AlignmentDirectional.topStart,
-                      child: Material(
-                        elevation: 0,
-                        color: scheme.surface,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(4),
-                          side: BorderSide(color: scheme.outlineVariant),
-                        ),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: constraints.maxWidth,
-                            minWidth: constraints.maxWidth,
-                            maxHeight: 320,
-                          ),
-                          child: ListView.builder(
-                            padding: EdgeInsets.zero,
-                            shrinkWrap: true,
-                            itemCount: options.length,
-                            itemBuilder: (context, i) {
-                              final s = options.elementAt(i);
-                              return Semantics(
-                                button: true,
-                                label: s.label,
-                                child: ListTile(
-                                  dense: true,
-                                  selected: i == highlighted,
-                                  selectedTileColor: scheme.secondaryContainer,
-                                  leading: Icon(_iconFor(s.kind)),
-                                  title: Text(s.name),
-                                  subtitle: s.context.isEmpty
-                                      ? null
-                                      : Text(s.context),
-                                  onTap: () => onSelected(s),
-                                ),
-                              );
+              CompositedTransformTarget(
+                link: _searchLink,
+                child: Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: _onSearchKey,
+                  child: TextField(
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    textInputAction: TextInputAction.search,
+                    decoration: InputDecoration(
+                      hintText: t.searchHint,
+                      prefixIcon: const Icon(Icons.location_on),
+                      // Rebuild ONLY the clear button as the user types,
+                      // not the whole map.
+                      suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _searchController,
+                        builder: (context, value, _) {
+                          if (value.text.isEmpty)
+                            return const SizedBox.shrink();
+                          return IconButton(
+                            tooltip: t.clearAll,
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _searchController.clear();
+                              locationProvider.clearSearch();
+                              locationProvider.clearPins();
+                              context
+                                  .read<SensorProvider>()
+                                  .fetchLatestReadings();
                             },
-                          ),
-                        ),
+                          );
+                        },
                       ),
-                    );
-                  },
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onSubmitted: _submit,
+                  ),
                 ),
               ),
               if (locationProvider.isSearching)
@@ -616,7 +692,9 @@ class _SensorMarker extends StatelessWidget {
               color: Theme.of(context).brightness == Brightness.dark
                   ? const Color(0x80FFFFFF)
                   : surface,
-              width: Theme.of(context).brightness == Brightness.dark ? 1.0 : 2.0,
+              width: Theme.of(context).brightness == Brightness.dark
+                  ? 1.0
+                  : 2.0,
             ),
           ),
           child: Center(
@@ -915,4 +993,12 @@ class _MapLegend extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The suggestions shown under the search box and which one is highlighted.
+class _SearchOptions {
+  const _SearchOptions([this.items = const [], this.highlighted = 0]);
+
+  final List<PlaceSuggestion> items;
+  final int highlighted;
 }
