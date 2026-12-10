@@ -61,3 +61,12 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
     """
     async with AsyncSessionLocal() as session:
         yield session
+
+
+def get_session_factory():
+    """
+    FastAPI dependency: the session factory, for responses that keep reading
+    from the database after the request handler has returned (streamed
+    exports). Tests override it to point at their own database.
+    """
+    return AsyncSessionLocal

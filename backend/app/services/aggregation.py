@@ -25,6 +25,7 @@ BUCKETS: Dict[str, Optional[timedelta]] = {
     "10m": timedelta(minutes=10),
     "30m": timedelta(minutes=30),
     "1h": timedelta(hours=1),
+    "6h": timedelta(hours=6),
     "1d": timedelta(days=1),
 }
 

@@ -15,6 +15,7 @@ from app.api.v1 import health as health_v1
 from app.api.v1 import auth as auth_v1
 from app.api.v1 import map as map_v1
 from app.api.v1 import boxes as boxes_v1
+from app.api.v1 import research as research_v1
 
 # Import every model so SQLAlchemy knows all tables and relationships.
 from app.models import api_key, polling, reading, sensor, user  # noqa: F401
@@ -129,6 +130,13 @@ app.include_router(
     map_v1.router,
     prefix=f"{settings.api_v1_prefix}/map",
     tags=["Map"],
+)
+
+# Researcher data: field catalog, coverage, preview, export, download script
+app.include_router(
+    research_v1.router,
+    prefix=f"{settings.api_v1_prefix}/research",
+    tags=["Research"],
 )
 
 

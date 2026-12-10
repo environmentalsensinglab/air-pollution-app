@@ -77,6 +77,23 @@ flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000
 
 Debug builds allow plain `http://` on the local network; release builds require `https://`. iOS builds need a Mac with Xcode.
 
+### Researcher data
+
+Researchers and admins can export readings (`/api/v1/research/...`; try them at http://127.0.0.1:8000/docs after `/auth/login` and Authorize). Sensors are named by their PurpleAir index.
+
+| Endpoint | What it gives |
+|---|---|
+| `GET /research/fields` | Every exportable column: unit, meaning, the PurpleAir field it comes from |
+| `GET /research/sensors` | Every sensor we hold, with its first and last reading |
+| `GET /research/coverage` | The periods we hold per sensor (a gap of more than 30 minutes splits them) |
+| `GET /research/readings` | A preview (up to 2,000 rows) |
+| `GET /research/export` | The whole selection as CSV (with BOM and a `#` header of units and method) or JSON, streamed; 20 per hour per account |
+| `GET /research/script` | `download_air_quality.py`, a standard-library Python script with the selection filled in |
+
+Common parameters: `sensors` (indexes, comma-separated) and/or `box_id`, `start` and `end` (dates or ISO times; without an offset they are read in `tz`, default `Asia/Jerusalem`), `bucket` (`raw`, `10m`, `30m`, `1h`, `6h`, `1d`, the same choices as PurpleAir) and `fields`. Averages leave out readings judged offline or unreliable; `n` is how many readings each row averages.
+
+The script asks for the researcher's login, downloads everything our database holds, and fetches the rest straight from PurpleAir with the researcher's own key (`PURPLEAIR_API_KEY` or asked at run time; sent only to PurpleAir): sensors we don't poll, periods before, after or between what we hold, and PurpleAir columns we don't store (`extra_fields`). Each row's `source` column says where it came from.
+
 ### Tests
 
 ```bash

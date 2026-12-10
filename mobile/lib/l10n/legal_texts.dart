@@ -81,7 +81,7 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
       LegalSection('חשבונות צוות וחוקרים', paragraphs: [
         'חלק קטן מהמשתמשים (צוות המעבדה וחוקרים מוזמנים) מקבלים חשבון, בהזמנה בלבד. עבורם נשמרים שם, כתובת דוא״ל, ארגון (לא חובה), תפקיד, גיבוב של הסיסמה (לא הסיסמה עצמה), מועד ההתחברות האחרונה ומועד שינוי הסיסמה האחרון, ומספר ניסיונות ההתחברות הכושלים האחרונים.',
         'כל התחברות יוצרת רשומת חיבור: מתי התחיל, מתי היה בשימוש לאחרונה ומתי יסתיים. רשומת החיבור אינה כוללת כתובת IP או פרטי מכשיר. קישורי הזמנה ואיפוס סיסמה הם חד־פעמיים ותקפים לזמן מוגבל; נשמרת רק צורה מוצפנת (גיבוב עם מפתח) של כל קישור.',
-        'יומן פעילות רושם אירועי חשבון (התחברויות, התחברויות כושלות, הזמנות, שינויי סיסמה) ופעולות מנהל, עם המועד והחשבון הנוגע בדבר. הוא אינו כולל כתובות IP או סיסמאות.',
+        'יומן פעילות רושם אירועי חשבון (התחברויות, התחברויות כושלות, הזמנות, שינויי סיסמה), ייצוא נתונים וסקריפטים להורדה שחוקרים ביקשו (מספר החיישנים והימים, המיצוע וסוג הקובץ; לא הנתונים עצמם) ופעולות מנהל, עם המועד והחשבון הנוגע בדבר. הוא אינו כולל כתובות IP או סיסמאות.',
         'המידע משמש לבקרת גישה ולאחריותיות בלבד ונגיש לצוות המנהל של השירות.',
       ]),
       LegalSection('מי מקבל מידע', bullets: [
@@ -135,7 +135,7 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
     LegalSection('Staff and researcher accounts', paragraphs: [
       'A small number of users (lab staff and invited researchers) get an account, by invitation only. For them we keep a name, email address, organization (optional), role, a hash of the password (never the password itself), the time of the last login and of the last password change, and the number of recent failed login attempts.',
       'Each login creates a session record: when it started, when it was last used and when it ends. Sessions do not record the IP address or the device. Invitation and password-reset links are single use and expire; only a scrambled form (a keyed hash) of each link is stored.',
-      'An activity log records account events (logins, failed logins, invitations, password changes) and administrator actions, with the time and the account involved. It does not record IP addresses or passwords.',
+      'An activity log records account events (logins, failed logins, invitations, password changes), data exports and download scripts requested by researchers (how many sensors and days, the averaging and the file format; not the data itself), and administrator actions, with the time and the account involved. It does not record IP addresses or passwords.',
       'This information is used only for access control and accountability, and is visible to the administrators of the service.',
     ]),
     LegalSection('Who receives information', bullets: [

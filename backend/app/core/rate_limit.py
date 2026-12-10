@@ -61,6 +61,8 @@ RESET_PER_IP = Limit("reset-ip", 5, 60 * 60)
 RESET_PER_EMAIL = Limit("reset-email", 3, 60 * 60)
 # Opening or using an invitation / reset link.
 TOKEN_PER_IP = Limit("token-ip", 30, 15 * 60)
+# Researcher data exports, per account.
+EXPORT_PER_USER = Limit("export-user", 20, 60 * 60)
 
 
 async def hit(limit: Limit, value: str) -> Optional[int]:

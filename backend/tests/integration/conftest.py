@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 from app.core import mailer, rate_limit
-from app.core.database import get_session
+from app.core.database import get_session, get_session_factory
 from app.main import app
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL", "")
@@ -143,6 +143,8 @@ async def client(engine, outbox):
             yield session
 
     app.dependency_overrides[get_session] = session_override
+    app.dependency_overrides[get_session_factory] = lambda: sessions
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as c:
         yield c
     app.dependency_overrides.pop(get_session, None)
+    app.dependency_overrides.pop(get_session_factory, None)
