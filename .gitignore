@@ -71,3 +71,6 @@ backend/celerybeat-schedule*
 
 # local DB backups
 backups/
+
+# Database backups (contain account data)
+*.dump

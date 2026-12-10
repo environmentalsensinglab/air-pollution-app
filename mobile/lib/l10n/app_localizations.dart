@@ -171,6 +171,54 @@ class AppLocalizations {
       'locationNotFound': 'Location not found. Try another search.',
       'serverUnreachable': "Can't reach the server. Retrying automatically…",
       'searchFailed': 'Search failed. Check your connection and try again.',
+      'accountSection': 'Account',
+      'staffLoginTitle': 'Staff and researcher login',
+      'staffLoginHint': 'Only for lab staff and invited researchers. The map and the data are open to everyone without an account.',
+      'loginTitle': 'Log in',
+      'emailLabel': 'Email',
+      'passwordLabel': 'Password',
+      'showPassword': 'Show password',
+      'hidePassword': 'Hide password',
+      'forgotPassword': 'Forgot your password?',
+      'logout': 'Log out',
+      'roleAdmin': 'Administrator',
+      'roleResearcher': 'Researcher',
+      'changePassword': 'Change password',
+      'currentPassword': 'Current password',
+      'newPassword': 'New password',
+      'repeatPassword': 'Repeat the new password',
+      'passwordRules': 'At least 10 characters. A few unrelated words are easy to remember and hard to guess.',
+      'passwordsDiffer': 'The two passwords are different.',
+      'passwordChanged': 'Password changed. Your other devices were logged out.',
+      'mustChangePassword': 'Choose a new password before you continue.',
+      'save': 'Save',
+      'devicesTitle': 'Logged-in devices',
+      'devicesHint': 'Each login lasts 12 hours. Log out a device you don\'t recognize, then change your password.',
+      'thisDevice': 'This device',
+      'otherDevice': 'Another device',
+      'deviceTimes': 'Logged in {start} · last used {last}',
+      'resetTitle': 'Reset password',
+      'resetIntro': 'Enter the email address of your account. If it has an account, we will email a link to choose a new password. The link works for 60 minutes.',
+      'sendLink': 'Send link',
+      'resetSent': 'If this address has an account, a link is on its way. Check your inbox and your spam folder.',
+      'chooseNewPassword': 'Choose a new password',
+      'setPasswordAndLogin': 'Set password and log in',
+      'inviteTitle': 'Set up your account',
+      'inviteGreeting': 'Hello {name}. Choose a password for {email} to finish setting up your account.',
+      'linkInvalid': 'This link has expired or was already used. Ask the administrator for a new invitation, or request a new reset link.',
+      'errInvalidCredentials': 'Wrong email or password.',
+      'errAccountLocked': 'Too many wrong passwords, so the account is locked for 30 minutes. You can also reset the password by email.',
+      'errTooShort': 'The password must have at least 10 characters.',
+      'errTooLong': 'The password is too long.',
+      'errSameAsEmail': 'The password can\'t be your email address.',
+      'errWrongPassword': 'The current password is wrong.',
+      'errSamePassword': 'The new password is the same as the current one.',
+      'errRateLimited': 'Too many attempts. Try again in {minutes} minutes.',
+      'errNetwork': 'Can\'t reach the server. Check your connection and try again.',
+      'errInvalidEmail': 'Enter a valid email address.',
+      'errSessionExpired': 'Your login has ended. Please log in again.',
+      'errGeneric': 'Something went wrong. Try again.',
+      'fieldRequired': 'Required',
     },
     'he': {
       'appTitle': 'איכות אוויר',
@@ -318,6 +366,54 @@ class AppLocalizations {
       'locationNotFound': 'המיקום לא נמצא. נסו חיפוש אחר.',
       'serverUnreachable': 'אין חיבור לשרת. מנסה שוב אוטומטית…',
       'searchFailed': 'החיפוש נכשל. בדקו את החיבור ונסו שוב.',
+      'accountSection': 'חשבון',
+      'staffLoginTitle': 'כניסה לצוות ולחוקרים',
+      'staffLoginHint': 'לצוות המעבדה ולחוקרים מוזמנים בלבד. המפה והנתונים פתוחים לכולם ללא חשבון.',
+      'loginTitle': 'התחברות',
+      'emailLabel': 'דוא״ל',
+      'passwordLabel': 'סיסמה',
+      'showPassword': 'הצגת הסיסמה',
+      'hidePassword': 'הסתרת הסיסמה',
+      'forgotPassword': 'שכחתם את הסיסמה?',
+      'logout': 'התנתקות',
+      'roleAdmin': 'מנהל/ת מערכת',
+      'roleResearcher': 'חוקר/ת',
+      'changePassword': 'שינוי סיסמה',
+      'currentPassword': 'הסיסמה הנוכחית',
+      'newPassword': 'סיסמה חדשה',
+      'repeatPassword': 'הקלידו שוב את הסיסמה החדשה',
+      'passwordRules': 'לפחות 10 תווים. כמה מילים לא קשורות קלות לזכירה וקשות לניחוש.',
+      'passwordsDiffer': 'שתי הסיסמאות שונות.',
+      'passwordChanged': 'הסיסמה שונתה. המכשירים האחרים שלכם נותקו.',
+      'mustChangePassword': 'יש לבחור סיסמה חדשה לפני שממשיכים.',
+      'save': 'שמירה',
+      'devicesTitle': 'מכשירים מחוברים',
+      'devicesHint': 'כל התחברות תקפה ל-12 שעות. נתקו מכשיר שאינכם מזהים, ואז שנו את הסיסמה.',
+      'thisDevice': 'המכשיר הזה',
+      'otherDevice': 'מכשיר אחר',
+      'deviceTimes': 'התחברות {start} · שימוש אחרון {last}',
+      'resetTitle': 'איפוס סיסמה',
+      'resetIntro': 'הזינו את כתובת הדוא״ל של החשבון. אם קיים חשבון, נשלח אליה קישור לבחירת סיסמה חדשה. הקישור תקף ל-60 דקות.',
+      'sendLink': 'שליחת קישור',
+      'resetSent': 'אם לכתובת הזאת יש חשבון, הקישור בדרך. בדקו את תיבת הדואר ואת תיקיית הספאם.',
+      'chooseNewPassword': 'בחירת סיסמה חדשה',
+      'setPasswordAndLogin': 'שמירת הסיסמה והתחברות',
+      'inviteTitle': 'הגדרת החשבון',
+      'inviteGreeting': 'שלום {name}. בחרו סיסמה עבור {email} כדי להשלים את הגדרת החשבון.',
+      'linkInvalid': 'הקישור פג או שכבר נעשה בו שימוש. בקשו מהמנהל הזמנה חדשה, או בקשו קישור איפוס חדש.',
+      'errInvalidCredentials': 'כתובת הדוא״ל או הסיסמה שגויים.',
+      'errAccountLocked': 'יותר מדי סיסמאות שגויות, ולכן החשבון נעול ל-30 דקות. אפשר גם לאפס את הסיסמה בדוא״ל.',
+      'errTooShort': 'הסיסמה צריכה לכלול לפחות 10 תווים.',
+      'errTooLong': 'הסיסמה ארוכה מדי.',
+      'errSameAsEmail': 'הסיסמה לא יכולה להיות כתובת הדוא״ל.',
+      'errWrongPassword': 'הסיסמה הנוכחית שגויה.',
+      'errSamePassword': 'הסיסמה החדשה זהה לנוכחית.',
+      'errRateLimited': 'יותר מדי ניסיונות. נסו שוב בעוד {minutes} דקות.',
+      'errNetwork': 'אין חיבור לשרת. בדקו את החיבור ונסו שוב.',
+      'errInvalidEmail': 'הזינו כתובת דוא״ל תקינה.',
+      'errSessionExpired': 'ההתחברות הסתיימה. נא להתחבר שוב.',
+      'errGeneric': 'משהו השתבש. נסו שוב.',
+      'fieldRequired': 'שדה חובה',
     },
   };
 
@@ -465,6 +561,57 @@ class AppLocalizations {
   String get locationNotFound => _t('locationNotFound');
   String get serverUnreachable => _t('serverUnreachable');
   String get searchFailed => _t('searchFailed');
+  String get accountSection => _t('accountSection');
+  String get staffLoginTitle => _t('staffLoginTitle');
+  String get staffLoginHint => _t('staffLoginHint');
+  String get loginTitle => _t('loginTitle');
+  String get emailLabel => _t('emailLabel');
+  String get passwordLabel => _t('passwordLabel');
+  String get showPassword => _t('showPassword');
+  String get hidePassword => _t('hidePassword');
+  String get forgotPassword => _t('forgotPassword');
+  String get logout => _t('logout');
+  String get roleAdmin => _t('roleAdmin');
+  String get roleResearcher => _t('roleResearcher');
+  String get changePassword => _t('changePassword');
+  String get currentPassword => _t('currentPassword');
+  String get newPassword => _t('newPassword');
+  String get repeatPassword => _t('repeatPassword');
+  String get passwordRules => _t('passwordRules');
+  String get passwordsDiffer => _t('passwordsDiffer');
+  String get passwordChanged => _t('passwordChanged');
+  String get mustChangePassword => _t('mustChangePassword');
+  String get save => _t('save');
+  String get devicesTitle => _t('devicesTitle');
+  String get devicesHint => _t('devicesHint');
+  String get thisDevice => _t('thisDevice');
+  String get otherDevice => _t('otherDevice');
+  String get resetTitle => _t('resetTitle');
+  String get resetIntro => _t('resetIntro');
+  String get sendLink => _t('sendLink');
+  String get resetSent => _t('resetSent');
+  String get chooseNewPassword => _t('chooseNewPassword');
+  String get setPasswordAndLogin => _t('setPasswordAndLogin');
+  String get inviteTitle => _t('inviteTitle');
+  String get linkInvalid => _t('linkInvalid');
+  String get errInvalidCredentials => _t('errInvalidCredentials');
+  String get errAccountLocked => _t('errAccountLocked');
+  String get errTooShort => _t('errTooShort');
+  String get errTooLong => _t('errTooLong');
+  String get errSameAsEmail => _t('errSameAsEmail');
+  String get errWrongPassword => _t('errWrongPassword');
+  String get errSamePassword => _t('errSamePassword');
+  String get errNetwork => _t('errNetwork');
+  String get errInvalidEmail => _t('errInvalidEmail');
+  String get errSessionExpired => _t('errSessionExpired');
+  String get errGeneric => _t('errGeneric');
+  String get fieldRequired => _t('fieldRequired');
+  String deviceTimes(String start, String last) =>
+      _t('deviceTimes').replaceAll('{start}', start).replaceAll('{last}', last);
+  String inviteGreeting(String name, String email) =>
+      _t('inviteGreeting').replaceAll('{name}', name).replaceAll('{email}', email);
+  String errRateLimited(int minutes) =>
+      _t('errRateLimited').replaceAll('{minutes}', '$minutes');
 
   /// "3 sensors" in the sensor picker header.
   String sensorsSelected(int n) =>
