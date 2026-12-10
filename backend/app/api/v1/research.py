@@ -11,6 +11,7 @@ activity log.
 
 import re
 from contextlib import aclosing
+from urllib.parse import urlencode
 from datetime import date, datetime, time, timezone
 from typing import Annotated, List, Optional
 from uuid import UUID
@@ -18,12 +19,14 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
+from jose import JWTError, jwt
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import rate_limit
 from app.core.config import settings
 from app.core.database import get_session, get_session_factory
+from app.core.security import ALGORITHM
 from app.dependencies import require_researcher
 from app.models.polling import PollingBox
 from app.models.reading import Reading
@@ -254,19 +257,21 @@ async def preview(
     return {"columns": req.columns, "rows": rows, "truncated": truncated}
 
 
-@router.get("/export")
-async def export(
-    params: Params,
-    user: Researcher,
-    db: Db,
-    factory: Annotated[object, Depends(get_session_factory)],
-    format: str = Query("csv", pattern="^(csv|json)$"),
-    comments: bool = Query(True, description="CSV only: the '# ...' lines with units and method"),
-):
-    """
-    The whole selection as a file, streamed. Limited to
-    20 exports per hour per account; each export is written to the activity log.
-    """
+def _selection(q: dict) -> Selection:
+    """A Selection from plain query values (used when a download link is opened)."""
+    box = q.get("box_id")
+    try:
+        box_id = UUID(box) if box else None
+    except ValueError:
+        raise HTTPException(422, "box_id must be a UUID")
+    return Selection(
+        start=q.get("start") or "", end=q.get("end") or "", sensors=q.get("sensors"), box_id=box_id,
+        bucket=q.get("bucket") or "1h", fields=q.get("fields"), tz=q.get("tz") or "Asia/Jerusalem",
+    )
+
+
+async def _export_file(params: Selection, user: User, db: AsyncSession, factory,
+                       format: str, comments: bool) -> StreamingResponse:
     req = await params.request(db)
     await rate_limit.enforce(rate_limit.EXPORT_PER_USER, str(user.id))
     await accounts.audit(
@@ -288,7 +293,57 @@ async def export(
     )
 
 
+@router.get("/export")
+async def export(
+    params: Params,
+    user: Researcher,
+    db: Db,
+    factory: Annotated[object, Depends(get_session_factory)],
+    format: str = Query("csv", pattern="^(csv|json)$"),
+    comments: bool = Query(True, description="CSV only: the '# ...' lines with units and method"),
+):
+    """
+    The whole selection as a file, streamed. Limited to
+    20 exports per hour per account; each export is written to the activity log.
+    """
+    return await _export_file(params, user, db, factory, format, comments)
+
+
 _PURPLEAIR_FIELD = re.compile(r"^[a-z0-9_.]{1,40}$")
+
+
+def _script_selection(q: dict) -> tuple:
+    selection = _selection(q)
+    if not selection.indexes:
+        raise HTTPException(422, "Choose at least one sensor")
+    if len(selection.indexes) > MAX_SENSORS:
+        raise HTTPException(422, f"At most {MAX_SENSORS} sensors")
+    extras = [x.strip() for x in (q.get("extra_fields") or "").split(",") if x.strip()]
+    bad = [x for x in extras if not _PURPLEAIR_FIELD.match(x)]
+    if bad or len(extras) > 20:
+        raise HTTPException(422, "extra_fields must be up to 20 PurpleAir field names")
+    return selection, list(dict.fromkeys(extras))
+
+
+async def _script_file(request: Request, q: dict, user: User, db: AsyncSession) -> Response:
+    selection, extras = _script_selection(q)
+    api_url = str(request.base_url).rstrip("/") + "/api/v1"
+    text = research_script.render(
+        api_url=api_url,
+        sensors=selection.indexes,
+        start=selection.start,
+        end=selection.end,
+        bucket=selection.bucket,
+        fields=[f.name for f in selection.fields],
+        extra_fields=extras,
+        tz=selection.tz,
+    )
+    await accounts.audit(db, "research_script", actor=user.id,
+                         details=selection.summary(len(selection.indexes)))
+    return Response(
+        text, media_type="text/x-python; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="download_air_quality.py"'},
+    )
 
 
 @router.get("/script")
@@ -312,31 +367,76 @@ async def script(
     from PurpleAir with the researcher's own API key (asked when it runs and
     never sent to us).
     """
-    selection = Selection(start=start, end=end, sensors=sensors, box_id=None,
-                          bucket=bucket, fields=fields, tz=tz)
-    if not selection.indexes:
-        raise HTTPException(422, "Choose at least one sensor")
-    if len(selection.indexes) > MAX_SENSORS:
-        raise HTTPException(422, f"At most {MAX_SENSORS} sensors")
-    extras = [x.strip() for x in (extra_fields or "").split(",") if x.strip()]
-    bad = [x for x in extras if not _PURPLEAIR_FIELD.match(x)]
-    if bad or len(extras) > 20:
-        raise HTTPException(422, "extra_fields must be up to 20 PurpleAir field names")
+    q = {"start": start, "end": end, "sensors": sensors, "bucket": bucket, "fields": fields,
+         "extra_fields": extra_fields, "tz": tz}
+    return await _script_file(request, q, user, db)
 
-    api_url = str(request.base_url).rstrip("/") + "/api/v1"
-    text = research_script.render(
-        api_url=api_url,
-        sensors=selection.indexes,
-        start=selection.start,
-        end=selection.end,
-        bucket=selection.bucket,
-        fields=[f.name for f in selection.fields],
-        extra_fields=list(dict.fromkeys(extras)),
-        tz=selection.tz,
+
+# ------------------------------------------------------------ download links
+#
+# A browser can't add a login header to a plain link, and fetching a large
+# export through the app would hold it all in memory. So the app asks for a
+# short-lived link instead, and the browser saves the file to disk itself.
+
+LINK_SECONDS = 120
+_LINK_PURPOSE = "research-download"
+_LINK_KEYS = ("start", "end", "sensors", "box_id", "bucket", "fields", "tz", "extra_fields",
+              "format", "comments")
+
+
+@router.post("/download-link")
+async def download_link(
+    request: Request,
+    user: Researcher,
+    db: Db,
+    kind: str = Query(..., pattern="^(export|script)$"),
+):
+    """
+    A link to the export or script for the same query parameters as
+    /export or /script, usable for 2 minutes by this account only. The
+    selection is checked now, so mistakes show up before the download starts.
+    """
+    q = {k: v for k, v in request.query_params.items() if k in _LINK_KEYS}
+    if kind == "export":
+        await _selection(q).sensors(db)
+        if q.get("format", "csv") not in ("csv", "json"):
+            raise HTTPException(422, "format must be csv or json")
+    else:
+        _script_selection(q)
+    now = datetime.now(timezone.utc)
+    ticket = jwt.encode(
+        {"sub": str(user.id), "purpose": _LINK_PURPOSE, "kind": kind, "q": q,
+         "iat": int(now.timestamp()), "exp": int(now.timestamp()) + LINK_SECONDS},
+        settings.secret_key, algorithm=ALGORITHM,
     )
-    await accounts.audit(db, "research_script", actor=user.id,
-                         details=selection.summary(len(selection.indexes)))
-    return Response(
-        text, media_type="text/x-python; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="download_air_quality.py"'},
-    )
+    url = str(request.url_for("download")) + "?" + urlencode({"ticket": ticket})
+    return {"url": url, "expires_in": LINK_SECONDS}
+
+
+@router.get("/download", name="download")
+async def download(
+    request: Request,
+    db: Db,
+    factory: Annotated[object, Depends(get_session_factory)],
+    ticket: str = Query(..., max_length=4000),
+):
+    """Open a link from /download-link (no login header needed)."""
+    try:
+        claims = jwt.decode(ticket, settings.secret_key, algorithms=[ALGORITHM])
+    except JWTError:
+        raise HTTPException(410, "link_invalid")
+    if claims.get("purpose") != _LINK_PURPOSE:
+        raise HTTPException(410, "link_invalid")
+    try:
+        user = await db.get(User, UUID(claims["sub"]))
+    except (KeyError, ValueError):
+        raise HTTPException(410, "link_invalid")
+    # The account must still be allowed to do this now, not only when the link was made.
+    if (user is None or not user.can_log_in or user.is_locked or user.must_change_password
+            or user.role not in ("researcher", "admin")):
+        raise HTTPException(403, "Not allowed")
+    q = claims.get("q") or {}
+    if claims.get("kind") == "script":
+        return await _script_file(request, q, user, db)
+    comments = str(q.get("comments", "true")).lower() not in ("false", "0")
+    return await _export_file(_selection(q), user, db, factory, q.get("format") or "csv", comments)

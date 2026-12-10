@@ -79,7 +79,7 @@ Debug builds allow plain `http://` on the local network; release builds require 
 
 ### Researcher data
 
-Researchers and admins can export readings (`/api/v1/research/...`; try them at http://127.0.0.1:8000/docs after `/auth/login` and Authorize). Sensors are named by their PurpleAir index.
+Researchers and admins get a **Research** tab in the app (website): choose sensors, days, averaging and columns, preview a chart and table, and download CSV, JSON or the script. The same data is in the API (`/api/v1/research/...`; try it at http://127.0.0.1:8000/docs after `/auth/login` and Authorize). Sensors are named by their PurpleAir index.
 
 | Endpoint | What it gives |
 |---|---|
@@ -89,6 +89,7 @@ Researchers and admins can export readings (`/api/v1/research/...`; try them at 
 | `GET /research/readings` | A preview (up to 2,000 rows) |
 | `GET /research/export` | The whole selection as CSV (with BOM and a `#` header of units and method) or JSON, streamed; 20 per hour per account |
 | `GET /research/script` | `download_air_quality.py`, a standard-library Python script with the selection filled in |
+| `POST /research/download-link` | A link to the export (`kind=export`) or script (`kind=script`) for the same parameters, valid 2 minutes for this account; opened with `GET /research/download?ticket=` without a login header |
 
 Common parameters: `sensors` (indexes, comma-separated) and/or `box_id`, `start` and `end` (dates or ISO times; without an offset they are read in `tz`, default `Asia/Jerusalem`), `bucket` (`raw`, `10m`, `30m`, `1h`, `6h`, `1d`, the same choices as PurpleAir) and `fields`. Averages leave out readings judged offline or unreliable; `n` is how many readings each row averages.
 
