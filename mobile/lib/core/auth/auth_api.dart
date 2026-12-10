@@ -23,6 +23,51 @@ class AuthError implements Exception {
   String toString() => 'AuthError($code, $status)';
 }
 
+/// One JSON call to our API. Errors come back as [AuthError]: the server's
+/// code when it sends one (a lower-case word), otherwise by status.
+Future<dynamic> sendJson(
+  http.Client client,
+  String method,
+  Uri uri, {
+  Object? body,
+  String? token,
+  Duration timeout = const Duration(seconds: 20),
+}) async {
+  final headers = <String, String>{
+    'Accept': 'application/json',
+    if (body != null) 'Content-Type': 'application/json',
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
+  http.Response response;
+  try {
+    final request = method == 'GET'
+        ? client.get(uri, headers: headers)
+        : client.post(uri, headers: headers, body: body == null ? null : jsonEncode(body));
+    response = await request.timeout(timeout);
+  } catch (_) {
+    throw AuthError('network');
+  }
+  final status = response.statusCode;
+  dynamic data;
+  try {
+    data = response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+  } catch (_) {
+    data = null;
+  }
+  if (status >= 200 && status < 300) return data;
+  if (status == 429) {
+    throw AuthError('rate_limited',
+        status: status, retryAfter: int.tryParse(response.headers['retry-after'] ?? ''));
+  }
+  final detail = data is Map ? data['detail'] : null;
+  if (detail is String && RegExp(r'^[a-z_]+$').hasMatch(detail)) {
+    throw AuthError(detail, status: status);
+  }
+  if (status == 401) throw AuthError('unauthorized', status: status);
+  if (status == 422) throw AuthError('invalid_input', status: status);
+  throw AuthError('server', status: status);
+}
+
 class Account {
   const Account({
     required this.id,
@@ -106,7 +151,6 @@ class AuthApi {
 
   final http.Client _client;
   final String _base;
-  static const _timeout = Duration(seconds: 20);
 
   Future<dynamic> _send(
     String method,
@@ -114,42 +158,10 @@ class AuthApi {
     Object? body,
     String? token,
     Map<String, String>? query,
-  }) async {
+  }) {
     var uri = Uri.parse('$_base$path');
     if (query != null) uri = uri.replace(queryParameters: query);
-    final headers = <String, String>{
-      'Accept': 'application/json',
-      if (body != null) 'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-    http.Response response;
-    try {
-      final request = method == 'GET'
-          ? _client.get(uri, headers: headers)
-          : _client.post(uri, headers: headers, body: body == null ? null : jsonEncode(body));
-      response = await request.timeout(_timeout);
-    } catch (_) {
-      throw AuthError('network');
-    }
-    final status = response.statusCode;
-    dynamic data;
-    try {
-      data = response.body.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
-    } catch (_) {
-      data = null;
-    }
-    if (status >= 200 && status < 300) return data;
-    if (status == 429) {
-      throw AuthError('rate_limited',
-          status: status, retryAfter: int.tryParse(response.headers['retry-after'] ?? ''));
-    }
-    final detail = data is Map ? data['detail'] : null;
-    if (detail is String && RegExp(r'^[a-z_]+$').hasMatch(detail)) {
-      throw AuthError(detail, status: status);
-    }
-    if (status == 401) throw AuthError('unauthorized', status: status);
-    if (status == 422) throw AuthError('invalid_input', status: status);
-    throw AuthError('server', status: status);
+    return sendJson(_client, method, uri, body: body, token: token);
   }
 
   LoginResult _login(dynamic data) => LoginResult(

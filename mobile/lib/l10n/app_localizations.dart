@@ -219,6 +219,64 @@ class AppLocalizations {
       'errSessionExpired': 'Your login has ended. Please log in again.',
       'errGeneric': 'Something went wrong. Try again.',
       'fieldRequired': 'Required',
+      'navResearch': 'Research',
+      'resTitle': 'Research data',
+      'resIntro': 'Choose sensors, days and columns, look at a preview, then download a file or a script.',
+      'resSensors': 'Sensors',
+      'resChooseSensors': 'Choose sensors',
+      'resSearchSensors': 'Search by name or number',
+      'resSelectAll': 'Select all',
+      'resHiddenTag': 'hidden from the map',
+      'resNoReadings': 'No readings yet',
+      'resCoverage': 'Data from {first} to {last}',
+      'resAddIndex': 'PurpleAir sensor number',
+      'resAdd': 'Add',
+      'resAddIndexHint': 'A sensor we don\'t have? Add it by its number (from a map.purpleair.com link). Only the script can fetch it.',
+      'resBadIndex': 'Enter the sensor\'s number',
+      'resNotOurs': 'from PurpleAir',
+      'resDates': 'Days',
+      'resFirstDay': 'First day',
+      'resLastDay': 'Last day',
+      'resLast7': 'Last 7 days',
+      'resLast30': 'Last 30 days',
+      'resAllData': 'All the data we have',
+      'resDayRule': 'Whole days in the chosen time zone. The last day is included.',
+      'avg6h': '6 hours',
+      'resTimeZone': 'Time zone',
+      'resTzIsrael': 'Israel time',
+      'resTzUtc': 'UTC',
+      'resColumns': 'Columns',
+      'resColumnsNote': 'Every file also has the sensor number, name and position, the time in UTC and in local time, how many readings were averaged, and where each row came from. The file\'s header explains every column.',
+      'resRawOnly': 'Only with "Every reading"',
+      'resGroupPm': 'Particulate matter',
+      'resGroupPmChannels': 'Particulate matter per channel',
+      'resGroupPmCf1': 'Particulate matter, CF=1',
+      'resGroupClimate': 'Temperature, humidity and pressure',
+      'resGroupClimateChannels': 'Temperature, humidity and pressure per channel',
+      'resGroupCounts': 'Particle counts',
+      'resGroupDiagnostics': 'Sensor diagnostics',
+      'resAdvanced': 'Script options',
+      'resExtraFields': 'Extra PurpleAir fields',
+      'resExtraFieldsHint': 'PurpleAir field names we don\'t store, separated by commas. The script fetches them from PurpleAir.',
+      'resExtraFieldsBad': 'Use up to 20 PurpleAir field names: lower-case letters, digits, "_" and ".".',
+      'resPreview': 'Preview',
+      'resDownloadCsv': 'Download CSV',
+      'resDownloadJson': 'Download JSON',
+      'resDownloadScript': 'Download script',
+      'resFilesNote': 'CSV and JSON files hold only our data. The script fetches the rest from PurpleAir with your own PurpleAir key, which stays on your computer.',
+      'resNeedsScript': 'Some sensors are not in our database. Download the script, or remove them.',
+      'resWebOnly': 'Downloads work on the website. Open the app in a browser to download.',
+      'resDownloadStarted': 'The download has started. A large file can take a few minutes.',
+      'resNeedSensor': 'Choose at least one sensor.',
+      'resNeedField': 'Choose at least one column.',
+      'resBadDays': 'The last day can\'t be before the first.',
+      'resPreviewRows': '{n} rows.',
+      'resPreviewTruncated': 'The first {n} rows. The file has them all.',
+      'resTooManyExports': 'You can download up to 20 files an hour. Try again in {minutes} minutes.',
+      'resMustChangePassword': 'Choose a new password before using research data.',
+      'resNotFound': 'Some sensors are no longer in our database. Reload the page and choose again.',
+      'resInvalid': 'The server did not accept this choice. Check the days and columns.',
+      'resRetry': 'Try again',
     },
     'he': {
       'appTitle': 'איכות אוויר',
@@ -414,6 +472,64 @@ class AppLocalizations {
       'errSessionExpired': 'ההתחברות הסתיימה. נא להתחבר שוב.',
       'errGeneric': 'משהו השתבש. נסו שוב.',
       'fieldRequired': 'שדה חובה',
+      'navResearch': 'מחקר',
+      'resTitle': 'נתוני מחקר',
+      'resIntro': 'בחרו חיישנים, ימים ועמודות, עיינו בתצוגה מקדימה, ואז הורידו קובץ או סקריפט.',
+      'resSensors': 'חיישנים',
+      'resChooseSensors': 'בחירת חיישנים',
+      'resSearchSensors': 'חיפוש לפי שם או מספר',
+      'resSelectAll': 'בחירת הכול',
+      'resHiddenTag': 'מוסתר מהמפה',
+      'resNoReadings': 'אין עדיין מדידות',
+      'resCoverage': 'נתונים מ-{first} עד {last}',
+      'resAddIndex': 'מספר חיישן PurpleAir',
+      'resAdd': 'הוספה',
+      'resAddIndexHint': 'חיישן שאין אצלנו? הוסיפו אותו לפי המספר שלו (מקישור של map.purpleair.com). רק הסקריפט יכול להוריד אותו.',
+      'resBadIndex': 'הזינו את מספר החיישן',
+      'resNotOurs': 'מ-PurpleAir',
+      'resDates': 'ימים',
+      'resFirstDay': 'היום הראשון',
+      'resLastDay': 'היום האחרון',
+      'resLast7': '7 הימים האחרונים',
+      'resLast30': '30 הימים האחרונים',
+      'resAllData': 'כל הנתונים שיש לנו',
+      'resDayRule': 'ימים שלמים לפי אזור הזמן שנבחר. היום האחרון כלול.',
+      'avg6h': '6 שעות',
+      'resTimeZone': 'אזור זמן',
+      'resTzIsrael': 'שעון ישראל',
+      'resTzUtc': 'UTC',
+      'resColumns': 'עמודות',
+      'resColumnsNote': 'כל קובץ כולל גם את מספר החיישן, שמו ומיקומו, את השעה ב-UTC ובשעון המקומי, כמה מדידות נכללו בממוצע, ומאיפה הגיעה כל שורה. הכותרת של הקובץ מסבירה כל עמודה.',
+      'resRawOnly': 'רק עם "כל מדידה"',
+      'resGroupPm': 'חומר חלקיקי',
+      'resGroupPmChannels': 'חומר חלקיקי לפי ערוץ',
+      'resGroupPmCf1': 'חומר חלקיקי, CF=1',
+      'resGroupClimate': 'טמפרטורה, לחות ולחץ',
+      'resGroupClimateChannels': 'טמפרטורה, לחות ולחץ לפי ערוץ',
+      'resGroupCounts': 'ספירת חלקיקים',
+      'resGroupDiagnostics': 'אבחון החיישן',
+      'resAdvanced': 'אפשרויות לסקריפט',
+      'resExtraFields': 'שדות PurpleAir נוספים',
+      'resExtraFieldsHint': 'שמות של שדות PurpleAir שאיננו שומרים, מופרדים בפסיקים. הסקריפט מוריד אותם מ-PurpleAir.',
+      'resExtraFieldsBad': 'עד 20 שמות שדות של PurpleAir: אותיות לטיניות קטנות, ספרות, "_" ו-".".',
+      'resPreview': 'תצוגה מקדימה',
+      'resDownloadCsv': 'הורדת CSV',
+      'resDownloadJson': 'הורדת JSON',
+      'resDownloadScript': 'הורדת סקריפט',
+      'resFilesNote': 'קובצי CSV ו-JSON כוללים רק את הנתונים שלנו. הסקריפט מוריד את השאר מ-PurpleAir עם מפתח PurpleAir משלכם, שנשאר במחשב שלכם.',
+      'resNeedsScript': 'חלק מהחיישנים אינם במאגר שלנו. הורידו את הסקריפט, או הסירו אותם.',
+      'resWebOnly': 'ההורדות פועלות באתר. פתחו את האפליקציה בדפדפן כדי להוריד.',
+      'resDownloadStarted': 'ההורדה התחילה. קובץ גדול עשוי לקחת כמה דקות.',
+      'resNeedSensor': 'בחרו לפחות חיישן אחד.',
+      'resNeedField': 'בחרו לפחות עמודה אחת.',
+      'resBadDays': 'היום האחרון לא יכול להיות לפני הראשון.',
+      'resPreviewRows': '{n} שורות.',
+      'resPreviewTruncated': '{n} השורות הראשונות. הקובץ כולל את כולן.',
+      'resTooManyExports': 'אפשר להוריד עד 20 קבצים בשעה. נסו שוב בעוד {minutes} דקות.',
+      'resMustChangePassword': 'בחרו סיסמה חדשה לפני השימוש בנתוני המחקר.',
+      'resNotFound': 'חלק מהחיישנים כבר אינם במאגר שלנו. טענו מחדש את הדף ובחרו שוב.',
+      'resInvalid': 'השרת לא קיבל את הבחירה הזו. בדקו את הימים והעמודות.',
+      'resRetry': 'לנסות שוב',
     },
   };
 
@@ -606,6 +722,74 @@ class AppLocalizations {
   String get errSessionExpired => _t('errSessionExpired');
   String get errGeneric => _t('errGeneric');
   String get fieldRequired => _t('fieldRequired');
+  String get navResearch => _t('navResearch');
+  String get resTitle => _t('resTitle');
+  String get resIntro => _t('resIntro');
+  String get resSensors => _t('resSensors');
+  String get resChooseSensors => _t('resChooseSensors');
+  String get resSearchSensors => _t('resSearchSensors');
+  String get resSelectAll => _t('resSelectAll');
+  String get resHiddenTag => _t('resHiddenTag');
+  String get resNoReadings => _t('resNoReadings');
+  String get resAddIndex => _t('resAddIndex');
+  String get resAdd => _t('resAdd');
+  String get resAddIndexHint => _t('resAddIndexHint');
+  String get resBadIndex => _t('resBadIndex');
+  String get resNotOurs => _t('resNotOurs');
+  String get resDates => _t('resDates');
+  String get resFirstDay => _t('resFirstDay');
+  String get resLastDay => _t('resLastDay');
+  String get resLast7 => _t('resLast7');
+  String get resLast30 => _t('resLast30');
+  String get resAllData => _t('resAllData');
+  String get resDayRule => _t('resDayRule');
+  String get avg6h => _t('avg6h');
+  String get resTimeZone => _t('resTimeZone');
+  String get resTzIsrael => _t('resTzIsrael');
+  String get resTzUtc => _t('resTzUtc');
+  String get resColumns => _t('resColumns');
+  String get resColumnsNote => _t('resColumnsNote');
+  String get resRawOnly => _t('resRawOnly');
+  String get resAdvanced => _t('resAdvanced');
+  String get resExtraFields => _t('resExtraFields');
+  String get resExtraFieldsHint => _t('resExtraFieldsHint');
+  String get resExtraFieldsBad => _t('resExtraFieldsBad');
+  String get resPreview => _t('resPreview');
+  String get resDownloadCsv => _t('resDownloadCsv');
+  String get resDownloadJson => _t('resDownloadJson');
+  String get resDownloadScript => _t('resDownloadScript');
+  String get resFilesNote => _t('resFilesNote');
+  String get resNeedsScript => _t('resNeedsScript');
+  String get resWebOnly => _t('resWebOnly');
+  String get resDownloadStarted => _t('resDownloadStarted');
+  String get resNeedSensor => _t('resNeedSensor');
+  String get resNeedField => _t('resNeedField');
+  String get resBadDays => _t('resBadDays');
+  String get resMustChangePassword => _t('resMustChangePassword');
+  String get resNotFound => _t('resNotFound');
+  String get resInvalid => _t('resInvalid');
+  String get resRetry => _t('resRetry');
+  String resCoverage(String first, String last) =>
+      _t('resCoverage').replaceAll('{first}', first).replaceAll('{last}', last);
+  String resPreviewRows(int n) => _t('resPreviewRows').replaceAll('{n}', '$n');
+  String resPreviewTruncated(int n) => _t('resPreviewTruncated').replaceAll('{n}', '$n');
+  String resTooManyExports(int minutes) =>
+      _t('resTooManyExports').replaceAll('{minutes}', '$minutes');
+
+  /// A research column group from the server's group name.
+  String resGroup(String group) {
+    const keys = {
+      'pm': 'resGroupPm',
+      'pm_channels': 'resGroupPmChannels',
+      'pm_cf1': 'resGroupPmCf1',
+      'climate': 'resGroupClimate',
+      'climate_channels': 'resGroupClimateChannels',
+      'counts': 'resGroupCounts',
+      'diagnostics': 'resGroupDiagnostics',
+    };
+    final key = keys[group];
+    return key == null ? group : _t(key);
+  }
   String deviceTimes(String start, String last) =>
       _t('deviceTimes').replaceAll('{start}', start).replaceAll('{last}', last);
   String inviteGreeting(String name, String email) =>

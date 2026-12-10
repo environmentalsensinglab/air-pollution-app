@@ -74,9 +74,9 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Run a logged-in call; a refused token (expired, logged out elsewhere,
-  /// account deactivated) logs out here as well.
-  Future<T> _authed<T>(Future<T> Function(String token) call) async {
+  /// Run a logged-in call with the token; a refused token (expired, logged
+  /// out elsewhere, account deactivated) logs out here as well.
+  Future<T> authorized<T>(Future<T> Function(String token) call) async {
     final token = _token;
     if (token == null) throw AuthError('unauthorized', status: 401);
     try {
@@ -88,12 +88,12 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> changePassword(String current, String next) async {
-    await _authed((t) => _api.changePassword(t, current, next));
+    await authorized((t) => _api.changePassword(t, current, next));
     _account = _account?.copyWith(mustChangePassword: false);
     notifyListeners();
   }
 
-  Future<List<SessionInfo>> sessions() => _authed(_api.sessions);
+  Future<List<SessionInfo>> sessions() => authorized(_api.sessions);
 
-  Future<void> revokeSession(String id) => _authed((t) => _api.revokeSession(t, id));
+  Future<void> revokeSession(String id) => authorized((t) => _api.revokeSession(t, id));
 }

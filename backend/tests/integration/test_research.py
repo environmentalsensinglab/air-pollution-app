@@ -232,3 +232,90 @@ async def test_coverage_splits_at_gaps(client, db):
         ["2026-03-01T11:05:00+00:00", "2026-03-01T11:05:00+00:00"],
     ]
     assert len(spans["100"]) == 1 and "555" not in spans
+
+
+LINK = "/api/v1/research/download-link"
+
+
+async def link(client, headers, **params):
+    r = await client.post(LINK, params=params, headers=headers)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["expires_in"] == 120
+    assert "/api/v1/research/download?ticket=" in body["url"]
+    return body["url"].split("://", 1)[1].split("/", 1)[1]  # path and query, for the test client
+
+
+async def test_download_link_streams_export_without_a_login_header(client, db):
+    await seed(db)
+    headers = await account(db, client)
+    url = await link(client, headers, kind="export", sensors="200", bucket="raw",
+                     fields="pm2_5", format="csv", comments="false", **WINDOW)
+    r = await client.get("/" + url)  # no Authorization header
+    assert r.status_code == 200
+    assert "attachment" in r.headers["content-disposition"]
+    comments, table = parse_csv(r.content)
+    assert comments == [] and [row["pm2_5"] for row in table][:2] == ["10.0", "20.0"]
+    # The download is the export: logged as one.
+    logged = (await db.execute(select(AuditLog).where(AuditLog.action == "research_export"))).scalars().all()
+    assert len(logged) == 1
+
+    url = await link(client, headers, kind="export", sensors="200", format="json", **WINDOW)
+    r = await client.get("/" + url)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/json")
+
+
+async def test_download_link_for_the_script(client, db):
+    await seed(db)
+    headers = await account(db, client)
+    url = await link(client, headers, kind="script", sensors="200,987654", extra_fields="voc", **WINDOW)
+    r = await client.get("/" + url)
+    assert r.status_code == 200
+    assert "987654" in r.text and "'voc'" in r.text
+    compile(r.text, "download_air_quality.py", "exec")
+
+
+async def test_download_link_checks_the_selection_first(client, db):
+    await seed(db)
+    headers = await account(db, client)
+    r = await client.post(LINK, params={"kind": "export", "sensors": "987654", **WINDOW}, headers=headers)
+    assert r.status_code == 404 and "987654" in r.json()["detail"]
+    r = await client.post(LINK, params={"kind": "script", "sensors": "200", "extra_fields": "no way", **WINDOW},
+                          headers=headers)
+    assert r.status_code == 422
+    r = await client.post(LINK, params={"kind": "export", "sensors": "200", "format": "xml", **WINDOW},
+                          headers=headers)
+    assert r.status_code == 422
+    assert (await client.post(LINK, params={"kind": "export", "sensors": "200", **WINDOW})).status_code == 401
+
+
+async def test_bad_or_stale_download_links_are_refused(client, db):
+    from jose import jwt
+    from app.core.config import settings
+    from app.core.security import ALGORITHM
+
+    await seed(db)
+    headers = await account(db, client)
+    url = await link(client, headers, kind="export", sensors="200", **WINDOW)
+    ticket = url.split("ticket=", 1)[1]
+    claims = jwt.decode(ticket, settings.secret_key, algorithms=[ALGORITHM])
+
+    def sign(**change):
+        return jwt.encode(claims | change, settings.secret_key, algorithm=ALGORITHM)
+
+    def get(t):
+        return client.get("/api/v1/research/download", params={"ticket": t})
+
+    assert (await get(ticket[:-3] + "abc")).status_code == 410  # tampered
+    assert (await get(sign(exp=int(datetime.now(timezone.utc).timestamp()) - 1))).status_code == 410
+    assert (await get(sign(purpose="something-else"))).status_code == 410
+    assert (await get(jwt.encode(claims, "another-secret", algorithm=ALGORITHM))).status_code == 410
+    # A link can't be used as a login token.
+    r = await client.get("/api/v1/research/fields", headers={"Authorization": f"Bearer {ticket}"})
+    assert r.status_code == 401
+
+    # The account is checked again when the link is opened.
+    user = (await db.execute(select(User).where(User.id == uuid.UUID(claims["sub"])))).scalar_one()
+    user.deactivated_at = now_utc()
+    await db.commit()
+    assert (await get(ticket)).status_code == 403
