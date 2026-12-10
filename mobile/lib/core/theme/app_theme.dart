@@ -233,6 +233,18 @@ ThemeData buildTheme(Brightness brightness) {
       enabledBorder: OutlineInputBorder(borderRadius: kBorderRadius, borderSide: hairline),
       focusedBorder: OutlineInputBorder(
           borderRadius: kBorderRadius, borderSide: BorderSide(color: p.accent, width: 2)),
+      errorBorder: OutlineInputBorder(
+          borderRadius: kBorderRadius, borderSide: BorderSide(color: p.error)),
+      focusedErrorBorder: OutlineInputBorder(
+          borderRadius: kBorderRadius, borderSide: BorderSide(color: p.error, width: 2)),
+      // Explicit, so a hovered field with an error keeps a readable label.
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) => TextStyle(
+            color: states.contains(WidgetState.error)
+                ? p.error
+                : states.contains(WidgetState.focused)
+                    ? p.accent
+                    : p.inkMuted,
+          )),
       hintStyle: TextStyle(color: p.inkMuted),
     ),
     bottomNavigationBarTheme: BottomNavigationBarThemeData(

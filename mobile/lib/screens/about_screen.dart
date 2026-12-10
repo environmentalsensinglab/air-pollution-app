@@ -2,12 +2,14 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/utils/color_scales.dart';
 import 'package:mobile/core/utils/format.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/models/reading.dart';
+import 'package:mobile/widgets/account_section.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
@@ -16,6 +18,7 @@ class AboutScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final loggedIn = context.select<AuthProvider, bool>((a) => a.isLoggedIn);
     return Scaffold(
       appBar: AppBar(
         title: Text(t.aboutTitle),
@@ -49,6 +52,13 @@ class AboutScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 32),
+            // Staff see their account first; visitors find the login near the end.
+            if (loggedIn) ...[
+              _SectionHeader(t.accountSection),
+              const SizedBox(height: 4),
+              const AccountSection(),
+              const SizedBox(height: 24),
+            ],
             _SectionHeader(t.aboutSectionAbout),
             const SizedBox(height: 12),
             Text(t.aboutBody, style: Theme.of(context).textTheme.bodyMedium),
@@ -100,6 +110,12 @@ class AboutScreen extends StatelessWidget {
             _buildAqiIndicator(
                 t.catHazardous, '301+', t.aqiHazardousDesc, 320),
             const SizedBox(height: 24),
+            if (!loggedIn) ...[
+              _SectionHeader(t.accountSection),
+              const SizedBox(height: 4),
+              const AccountSection(),
+              const SizedBox(height: 24),
+            ],
             _SectionHeader(t.legalTitle),
             const SizedBox(height: 4),
             for (final (title, route) in [

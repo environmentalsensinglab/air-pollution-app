@@ -38,7 +38,7 @@ alembic upgrade head                   # create/upgrade the schema
 python create_admin.py --email you@example.org   # first admin account
 ```
 
-`create_admin.py` asks for a password (at least 10 characters). Run it again with another address to add or promote an admin, or with `--reset-password` to set a new password for an existing account. Other people are invited from the app by an admin: with `EMAIL_BACKEND=console` (the default) the invitation email, link included, is printed in terminal 1 instead of being sent.
+`create_admin.py` asks for a password (at least 10 characters). Run it again with another address to add or promote an admin, or with `--reset-password` to set a new password for an existing account. Log in from the app: About → Account (near the end of the page) → Staff and researcher login. Other people are invited by an admin (`POST /api/v1/admin/users/invite` until the admin screens arrive in 7c): with `EMAIL_BACKEND=console` (the default) the invitation and password-reset emails, links included, are printed in terminal 1 instead of being sent. Open the link in the browser where the app runs on port 8080 (`PUBLIC_APP_URL`).
 
 **Before a migration on a database with data, back it up:**
 

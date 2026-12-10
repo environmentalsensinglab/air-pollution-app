@@ -6,9 +6,11 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/screens/account/link_password_screen.dart';
 import 'package:mobile/screens/home_screen.dart';
 import 'package:mobile/screens/legal_screen.dart';
 
@@ -39,6 +41,9 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SensorProvider()),
         ChangeNotifierProvider(create: (_) => LocationSearchProvider()),
         ChangeNotifierProvider(create: (_) => MapViewProvider()),
+        // Staff and researcher login; a login from this browser tab is
+        // brought back after a page reload.
+        ChangeNotifierProvider(create: (_) => AuthProvider()..restore()),
         ChangeNotifierProvider(
           create: (_) => LocaleProvider(
             prefs,
@@ -62,21 +67,38 @@ class MyApp extends StatelessWidget {
               GlobalCupertinoLocalizations.delegate,
             ],
             // Named pages: the browser address decides which one opens first.
-            routes: {
-              '/': (_) => const HomeScreen(),
-              '/privacy': (_) => const LegalScreen(page: LegalPage.privacy),
-              '/terms': (_) => const LegalScreen(page: LegalPage.terms),
-              '/accessibility': (_) =>
-                  const LegalScreen(page: LegalPage.accessibility),
-              '/licenses': (_) => const LicensesScreen(),
-            },
-            // Unknown address: show the app instead of an error page.
-            onUnknownRoute: (_) =>
-                MaterialPageRoute(builder: (_) => const HomeScreen()),
+            onGenerateRoute: (settings) => MaterialPageRoute(
+              settings: settings,
+              builder: (_) => pageFor(settings.name),
+            ),
             debugShowCheckedModeBanner: false,
           );
         },
       ),
     );
+  }
+}
+
+/// The page for a web address such as "/privacy" or "/invite?token=...".
+/// An unknown address shows the app instead of an error page.
+Widget pageFor(String? name) {
+  final uri = Uri.tryParse(name ?? '/') ?? Uri(path: '/');
+  final token = uri.queryParameters['token'] ?? '';
+  switch (uri.path) {
+    case '/privacy':
+      return const LegalScreen(page: LegalPage.privacy);
+    case '/terms':
+      return const LegalScreen(page: LegalPage.terms);
+    case '/accessibility':
+      return const LegalScreen(page: LegalPage.accessibility);
+    case '/licenses':
+      return const LicensesScreen();
+    // Links in invitation and password-reset emails.
+    case '/invite':
+      return LinkPasswordScreen(purpose: LinkPurpose.invitation, token: token);
+    case '/reset-password':
+      return LinkPasswordScreen(purpose: LinkPurpose.reset, token: token);
+    default:
+      return const HomeScreen();
   }
 }

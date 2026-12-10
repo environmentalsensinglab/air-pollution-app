@@ -23,8 +23,8 @@ class LegalDocument {
   final String? draftNotice;
 }
 
-/// "9 December 2026" / "9 בדצמבר 2026". Bump when any text below changes.
-String _updated(bool he) => he ? '9 בדצמבר 2026' : '9 December 2026';
+/// "10 December 2026" / "10 בדצמבר 2026". Bump when any text below changes.
+String _updated(bool he) => he ? '10 בדצמבר 2026' : '10 December 2026';
 
 class _Org {
   _Org(this.he, OrganizationInfo o)
@@ -75,7 +75,7 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
         'אבטחה: כאשר בקשה נחסמת כחשודה, השרת רושם את כתובת ה-IP וסוג הדפדפן לצורך הגנה על השירות. כדי להגביל ניסיונות חוזרים של התחברות ואיפוס סיסמה, השרת סופר בקשות לפי צורה מוצפנת של כתובת ה-IP וכתובת הדוא״ל (גיבוב עם מפתח, לא הכתובת עצמה), שנמחקת אוטומטית תוך שעה לכל היותר.',
         'חיפוש מקום: הטקסט שהקלדתם נשלח לשרת שלנו ומשם לשירות MapTiler כדי להציע מקומות. איננו שומרים אותו ביומן. תוצאות החיפוש נשמרות בזיכרון זמני עד 24 שעות, ללא קשר אליכם.',
         'מפה: אריחי המפה נטענים ישירות מ-MapTiler (על בסיס נתוני OpenStreetMap). לכן MapTiler מקבלת את כתובת ה-IP שלכם ואת האזור שאתם צופים בו, בכפוף למדיניות הפרטיות שלה.',
-        'במכשיר שלכם: נשמרת העדפת השפה בלבד (אחסון מקומי), ללא עוגיות.',
+        'במכשיר שלכם: נשמרת העדפת השפה (אחסון מקומי). מי שמתחבר לחשבון צוות או חוקר באתר, ההתחברות נשמרת בלשונית הדפדפן (אחסון הפעלה) עד להתנתקות או לסגירת הלשונית; באפליקציות לטלפון היא נשמרת רק כל עוד האפליקציה פתוחה. ללא עוגיות.',
         'נתוני החיישנים: המדידות מגיעות מחיישני PurpleAir ציבוריים בחוץ שבעליהם בחרו לפרסם את מיקומם. איננו מציגים פרטים אישיים של בעלי החיישנים. מי שמעוניין שחיישן יוסר מהתצוגה מוזמן לפנות אלינו.',
       ]),
       LegalSection('חשבונות צוות וחוקרים', paragraphs: [
@@ -129,7 +129,7 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
       'Security: when a request is blocked as suspicious, the server records the IP address and browser type to protect the service. To limit repeated login and password-reset attempts, the server counts requests under a scrambled form of the IP address and email address (a keyed hash, not the address itself), which is deleted automatically within an hour.',
       'Place search: the text you type is sent to our server and from there to the MapTiler service to suggest places. We do not write it to any log. Search results are kept in a temporary cache for up to 24 hours, not linked to you.',
       'Map: map tiles are loaded directly from MapTiler (using OpenStreetMap data). MapTiler therefore receives your IP address and the area you are viewing, under its own privacy policy.',
-      'On your device: only your language choice is stored (local storage). No cookies.',
+      'On your device: your language choice is stored (local storage). If you log in to a staff or researcher account on the website, the login is kept in that browser tab (session storage) until you log out or close the tab; the phone apps keep it only while they are open. No cookies.',
       'Sensor data: measurements come from public outdoor PurpleAir sensors whose owners chose to publish their location. We do not show any personal details of the sensor owners. If you want a sensor removed from this display, contact us.',
     ]),
     LegalSection('Staff and researcher accounts', paragraphs: [
