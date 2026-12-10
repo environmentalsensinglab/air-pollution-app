@@ -156,6 +156,26 @@ def serialize_reading(reading: Reading, *, check_age: bool = True, full: bool = 
     return {k: v for k, v in data.items() if k in PUBLIC_READING_FIELDS}
 
 
+def bucket_start_expr(bucket: str, tz: str):
+    """
+    SQL for the start of the time bucket a reading falls in. "1d" buckets are
+    local calendar days in [tz], so they follow daylight saving time; shorter
+    buckets are aligned to local midnight.
+    """
+    if bucket == "1d":
+        local_day = func.date_trunc("day", func.timezone(tz, Reading.timestamp))
+        return func.timezone(tz, local_day)
+    origin = datetime(2001, 1, 1, tzinfo=ZoneInfo(tz))
+    return func.date_bin(literal(BUCKETS[bucket]), Reading.timestamp, literal(origin))
+
+
+# Samples left out of averages: the sensor was judged offline or unreliable.
+USABLE_FOR_AVERAGES = (
+    (Reading.health_status.is_(None))
+    | (Reading.health_status.notin_(("offline", "unreliable")))
+)
+
+
 class ReadingRepository:
     """
     Repository for reading data access.
@@ -285,10 +305,7 @@ class ReadingRepository:
             func.avg(Reading.temperature_est_c), func.avg(Reading.humidity_est),
             func.avg(Reading.pressure), func.count(),
         )
-        usable = (
-            (Reading.health_status.is_(None))
-            | (Reading.health_status.notin_(("offline", "unreliable")))
-        )
+        usable = USABLE_FOR_AVERAGES
         window = (
             Reading.sensor_id.in_(sensor_ids),
             Reading.timestamp >= start,
@@ -307,14 +324,7 @@ class ReadingRepository:
                 .order_by(Reading.sensor_id, Reading.timestamp)
             )
         else:
-            if bucket == "1d":
-                local_day = func.date_trunc("day", func.timezone(tz, Reading.timestamp))
-                bin_start = func.timezone(tz, local_day)
-            else:
-                origin = datetime(2001, 1, 1, tzinfo=ZoneInfo(tz))
-                bin_start = func.date_bin(
-                    literal(BUCKETS[bucket]), Reading.timestamp, literal(origin)
-                )
+            bin_start = bucket_start_expr(bucket, tz)
             stmt = (
                 select(Reading.sensor_id, bin_start.label("bucket_start"), *columns)
                 .where(*window)

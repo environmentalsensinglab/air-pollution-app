@@ -130,6 +130,10 @@ class Settings(BaseSettings):
         default="http://localhost:8080",
         description="Address of the web app, used in the links sent by email"
     )
+    organization_name: str = Field(
+        default="the Air Quality Monitor team",
+        description="Who runs the service; credited in research exports"
+    )
 
     # === Email (invitations, password resets) ===
     email_backend: str = Field(
