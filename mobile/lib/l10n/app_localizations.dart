@@ -924,7 +924,7 @@ class AppLocalizations {
 
   /// A date or time inside a sentence, kept left to right so a Hebrew
   /// sentence can't reorder its number groups (same as ltr() in format.dart).
-  static String _isolate(String text) => '⁦$text⁩';
+  static String _isolate(String text) => '\u2066$text\u2069';
 
   String get appTitle => _t('appTitle');
   String get mapTitle => _t('mapTitle');
