@@ -18,7 +18,7 @@ from app.api.v1 import boxes as boxes_v1
 from app.api.v1 import research as research_v1
 
 # Import every model so SQLAlchemy knows all tables and relationships.
-from app.models import api_key, polling, reading, sensor, user  # noqa: F401
+from app.models import polling, purpleair_key, reading, sensor, user  # noqa: F401
 
 app = FastAPI(
     title="Air Quality Monitoring API",

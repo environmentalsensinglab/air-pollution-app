@@ -177,6 +177,15 @@ class Settings(BaseSettings):
         description="PurpleAir API key (read access) from https://develop.purpleair.com/"
     )
 
+    # Encrypts the PurpleAir keys an administrator adds in the app (Fernet).
+    # Several comma-separated keys rotate it: the first encrypts, all decrypt.
+    # Generate one with:
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    data_encryption_keys: str = Field(
+        default="",
+        description="Fernet key(s) for stored PurpleAir keys, comma-separated; first one encrypts",
+    )
+
 
     # === API Settings ===
     api_v1_prefix: str = Field(

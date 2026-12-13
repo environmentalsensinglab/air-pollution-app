@@ -95,12 +95,10 @@ from app.core.database import AsyncSessionLocal, engine
 from app.core.purpleair_config import (
     API_REQUEST_TIMEOUT_SECONDS,
     AUTO_CLEANUP_ENABLED,
-    DATA_RETENTION_DAYS,
     LOG_POLLING_ERRORS,
     LOG_POLLING_SUCCESS,
     POLLING_INTERVAL_SECONDS,
     PURPLEAIR_API_BASE_URL,
-    PURPLEAIR_API_KEY,
     PURPLEAIR_BBOX_NWLAT,
     PURPLEAIR_BBOX_NWLNG,
     PURPLEAIR_BBOX_SELAT,
@@ -110,7 +108,8 @@ from app.core.purpleair_config import (
     SELECTED_FIELDS,
     get_aqi_algorithm,
 )
-from app.models.polling import AppSetting, PollingBox, PollRun, SystemHeartbeat
+from app.models.polling import PollingBox, PollRun, SystemHeartbeat
+from app.services import app_settings, purpleair_keys
 from app.models.reading import Reading
 from app.models.sensor import Sensor
 from app.repositories.reading import ReadingRepository
@@ -166,10 +165,10 @@ class PurpleAirPoller:
         # 'h2' package; without it httpx raises ImportError at construction,
         # which previously crashed every poll before any API call was made.
         # HTTP/1.1 is perfectly fine for this workload.
-        self.client = httpx.AsyncClient(
-            headers={"X-API-Key": PURPLEAIR_API_KEY},
-            timeout=API_REQUEST_TIMEOUT_SECONDS,
-        )
+        # The key is not fixed here: each poll uses the key active at that
+        # moment (purpleair_keys.active_key), so a new key works without a restart.
+        self.client = httpx.AsyncClient(timeout=API_REQUEST_TIMEOUT_SECONDS)
+        self._key = ""
 
     # ------------------------------------------------------------------
     # Box-based polling
@@ -192,6 +191,13 @@ class PurpleAirPoller:
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         await self._heartbeat()
+        async with AsyncSessionLocal() as session:
+            active = await purpleair_keys.active_key(session)
+        if not active.key:
+            logger.error("No PurpleAir key: add one in the admin pages or set PURPLEAIR_API_KEY")
+            results["errors"].append({"error": "no_purpleair_key"})
+            return results
+        self._key = active.key
         for box in await self._claim_due_boxes(force):
             box_result = await self._poll_box(box)
             results["boxes"] += 1
@@ -202,13 +208,7 @@ class PurpleAirPoller:
         return results
 
     async def _polling_interval_seconds(self, session) -> int:
-        row = (await session.execute(
-            select(AppSetting.value).where(AppSetting.key == "polling_interval_seconds")
-        )).scalar_one_or_none()
-        try:
-            return max(60, int(row))
-        except (TypeError, ValueError):
-            return int(POLLING_INTERVAL_SECONDS)
+        return await app_settings.get_int(session, app_settings.POLLING_INTERVAL)
 
     async def _heartbeat(self) -> None:
         now = datetime.now(timezone.utc)
@@ -393,7 +393,7 @@ class PurpleAirPoller:
         }
 
         try:
-            response = await self.client.get(url, params=params)
+            response = await self.client.get(url, params=params, headers={"X-API-Key": self._key})
             response.raise_for_status()  # Raises HTTPError on 4xx/5xx
 
             data = response.json()
@@ -445,7 +445,9 @@ class PurpleAirPoller:
         - Doesn't raise - just logs warning
         - Failure here doesn't stop data ingestion
         """
-        cutoff_date = datetime.now(timezone.utc) - timedelta(days=DATA_RETENTION_DAYS)
+        async with AsyncSessionLocal() as session:
+            retention_days = await app_settings.get_int(session, app_settings.RETENTION_DAYS)
+        cutoff_date = datetime.now(timezone.utc) - timedelta(days=retention_days)
         total = 0
         # Batches keep each transaction short and the table lock-free for polls.
         while True:
@@ -464,7 +466,7 @@ class PurpleAirPoller:
             await session.commit()
         logger.info(
             f"Cleanup: deleted {total} readings older than "
-            f"{DATA_RETENTION_DAYS} days (before {cutoff_date.isoformat()})"
+            f"{retention_days} days (before {cutoff_date.isoformat()})"
         )
         return total
 
