@@ -112,3 +112,16 @@ async def test_console_mailer_sends_nothing_over_the_network(monkeypatch, caplog
     caplog.set_level("INFO")
     await mailer.send("ada@example.org", "Subject", "Body text")
     assert "Body text" in caplog.text
+
+
+def test_cors_allows_every_method_the_api_uses():
+    """The web app is on another origin: a method CORS leaves out fails in the browser only."""
+    from fastapi.middleware.cors import CORSMiddleware
+
+    from app.main import app
+
+    cors = next(m for m in app.user_middleware if m.cls is CORSMiddleware)
+    allowed = set(cors.kwargs["allow_methods"])
+    used = {method.upper() for path in app.openapi()["paths"].values() for method in path}
+    assert {"GET", "POST", "PATCH"} <= used
+    assert used <= allowed, used - allowed

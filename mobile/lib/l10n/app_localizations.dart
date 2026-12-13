@@ -277,6 +277,199 @@ class AppLocalizations {
       'resNotFound': 'Some sensors are no longer in our database. Reload the page and choose again.',
       'resInvalid': 'The server did not accept this choice. Check the days and columns.',
       'resRetry': 'Try again',
+      'navAdmin': 'Admin',
+      'admTitle': 'Administration',
+      'admAllOk': 'All systems normal',
+      'admNeedsAttention': 'Needs attention',
+      'admPollerNeverRan': 'The poller has not run yet',
+      'admPollerRan': 'Data collection last ran {time}',
+      'admPollerStopped': 'Data collection stopped: last run {time}',
+      'admRunningAt': 'Running · last run {time}',
+      'admStoppedAt': 'Stopped · last run {time}',
+      'admSummaryCounts': 'Sensors: {sensors} · active areas: {areas} · failed polls (24 h): {failures}',
+      'admRemainingPoints': 'PurpleAir points left: {points}',
+      'admNoKeyInUse': 'No PurpleAir key: data is not being collected.',
+      'admStatus': 'System status',
+      'admStatusHint': 'Data collection, recent polls, storage',
+      'admUsers': 'Users',
+      'admUsersHint': 'Invite, roles, deactivate',
+      'admKeys': 'PurpleAir keys',
+      'admKeysHint': 'The key used to collect data',
+      'admAreas': 'Polling areas',
+      'admAreasHint': 'Where sensors are collected from',
+      'admSensors': 'Sensors',
+      'admSensorsHint': 'Rename or hide from the map',
+      'admSettings': 'Settings',
+      'admSettingsHint': 'Polling interval, data retention',
+      'admActivity': 'Activity log',
+      'admActivityHint': 'Who did what, and when',
+      'admPoller': 'Data collection',
+      'admFailures24h': 'Failed polls (24 h)',
+      'admKeyInUse': 'PurpleAir key in use',
+      'admPointsLeft': 'PurpleAir points left',
+      'admReadings': 'Stored readings (about)',
+      'admDatabaseSize': 'Database size',
+      'admCacheSize': 'Cache size',
+      'admRecentPolls': 'Recent polls',
+      'admNoPolls': 'No polls yet.',
+      'admPollFailed': 'Failed',
+      'admPollResult': 'Sensors: {sensors}, new readings: {inserted}',
+      'admKeyFromEnv': 'From the server settings',
+      'admKeyNone': 'None',
+      'admActive': 'Active',
+      'admPaused': 'Paused',
+      'admFailing': 'Failing',
+      'admNotPolledYet': 'Not polled yet',
+      'admLastPoll': 'Last poll {time}',
+      'admSensorsStored': 'Sensors stored: {n}',
+      'admNoAreas': 'No polling areas yet.',
+      'admInvite': 'Invite',
+      'admInviteTitle': 'Invite someone',
+      'admInviteAgain': 'Send the invitation again',
+      'admInviteExplain': 'They get an email with a link to choose a password. The link works for 72 hours.',
+      'admInviteSent': 'Invitation sent.',
+      'admSendInvite': 'Send invitation',
+      'admFullName': 'Full name',
+      'admOrganization': 'Organization (optional)',
+      'admRoleResearcher': 'Researcher',
+      'admRoleAdmin': 'Administrator',
+      'admInvited': 'Invited',
+      'admDeactivated': 'Deactivated',
+      'admYou': 'you',
+      'admNeverLoggedIn': 'Never logged in',
+      'admLastLogin': 'Last login {time}',
+      'admMakeAdmin': 'Make administrator',
+      'admMakeResearcher': 'Make researcher',
+      'admDeactivate': 'Deactivate',
+      'admDeactivateTitle': 'Deactivate this account?',
+      'admDeactivateBody': '{name} will be logged out everywhere and can\'t log in until the account is restored.',
+      'admRestore': 'Restore account',
+      'admSaved': 'Saved.',
+      'admKeyEnvExplain': 'No key has been added here, so the key from the server settings (PURPLEAIR_API_KEY) is used.',
+      'admAddKey': 'Add a key',
+      'admKeysExplain': 'Keys are checked with PurpleAir before saving and stored encrypted; only the last 4 characters are shown. Data collection uses the key in use from its next run.',
+      'admNoStoredKeys': 'No keys added yet.',
+      'admInUse': 'In use',
+      'admKeyFailed': 'Check failed',
+      'admKeyAddedOn': 'Added {time}',
+      'admKeyChecked': 'checked {time}',
+      'admMore': 'More',
+      'admKeyCheck': 'Check with PurpleAir',
+      'admKeyUse': 'Use this key',
+      'admDelete': 'Delete',
+      'admDeleted': 'Deleted.',
+      'admKeyWorks': 'The key works.',
+      'admKeySwitched': 'Data collection will use this key from its next run.',
+      'admKeyDeactivateTitle': 'Stop using this key?',
+      'admKeyDeactivateBody': 'Data collection falls back to the key in the server settings, if there is one; otherwise it stops.',
+      'admKeyDeleteTitle': 'Delete this key?',
+      'admKeyDeleteBody': '"{label}" will be removed from this app. It stays valid at PurpleAir until you delete it there.',
+      'admAddKeyExplain': 'A PurpleAir READ key, from develop.purpleair.com.',
+      'admKeyLabel': 'Name',
+      'admKeyLabelHint': 'e.g. Lab key 2027',
+      'admKeyValue': 'PurpleAir key',
+      'admKeyUseNow': 'Use it now',
+      'admCheckAndSave': 'Check and save',
+      'admKeyAdded': 'Key saved.',
+      'admKeyAddedPoints': 'Key saved. PurpleAir points left: {points}',
+      'admAddArea': 'Add an area',
+      'admEditArea': 'Edit area',
+      'admAreasExplain': 'Data collection asks PurpleAir for every outdoor sensor inside each active area.',
+      'admEdit': 'Edit',
+      'admPause': 'Pause',
+      'admResume': 'Resume',
+      'admAreaPaused': 'Area paused.',
+      'admAreaResumed': 'Area resumed; it is collected at the next run.',
+      'admAreaDeleteTitle': 'Delete this area?',
+      'admAreaDeleteBody': '"{name}" will no longer be collected. Its sensors and readings stay.',
+      'admAreaName': 'Area name',
+      'admAreaTapFirst': 'Tap one corner of the area on the map, or type its edges below.',
+      'admAreaTapSecond': 'Now tap the opposite corner.',
+      'admNorth': 'North (latitude)',
+      'admSouth': 'South (latitude)',
+      'admEast': 'East (longitude)',
+      'admWest': 'West (longitude)',
+      'admAreaDraw': 'Draw the area or type its edges.',
+      'admAreaBadShape': 'North must be above south and east right of west.',
+      'admAreaTooBig': 'An area can be at most 2 degrees each way. Draw several smaller ones.',
+      'admAreaNeedsName': 'Give the area a name.',
+      'admEstimate': 'Check sensors and cost',
+      'admEstimateSensors': 'Outdoor sensors PurpleAir has here: {n} ({stored} already in our database).',
+      'admEstimatePoints': 'Collecting it would use up to about {points} points a month.',
+      'admEstimateNote': 'An upper estimate: sensors × fields requested × polls a month at the current interval.',
+      'admSaveArea': 'Save area',
+      'admAreaSaveNote': 'A saved area is collected from the next run, within a few minutes.',
+      'admDisplayName': 'Name on the map',
+      'admDisplayNameHint': 'Leave empty to use the name from PurpleAir.',
+      'admHideSensor': 'Hide from the public',
+      'admHideSensorHint': 'Hidden sensors are left out of the map, lists and graphs. Researchers still see them.',
+      'admSave': 'Save',
+      'admHidden': 'Hidden',
+      'admLastReading': 'Last reading {time}',
+      'admPurpleAirName': 'PurpleAir: {name}',
+      'admInterval': 'Polling interval',
+      'admIntervalHint': 'How often every area is collected. More often uses more PurpleAir points.',
+      'admMinutes': '{m} min',
+      'admDaysN': '{n} days',
+      'admArrow': '→',
+      'admShown': 'Shown',
+      'admEdgesChanged': 'new edges',
+      'admNameFromPurpleAir': 'name from PurpleAir',
+      'admKeyEnding': 'key ending {hint}',
+      'admDetResearch': 'Sensors: {sensors} · days: {days} · averaging: {bucket} · columns: {fields}',
+      'admRetention': 'Data retention',
+      'admRetentionHint': 'How many days of readings to keep. Older readings are deleted every night.',
+      'admDays': 'Days',
+      'admRange': '{min} to {max}',
+      'admRetentionLowerNote': 'Lowering it deletes data for good, so a confirmation code is emailed to you first.',
+      'admCodeTitle': 'Confirmation code',
+      'admCodeBody': 'We emailed you a 6-digit code to keep readings for {days} days. It works for {minutes} minutes.',
+      'admCode': 'Code',
+      'admConfirm': 'Confirm',
+      'admAllActions': 'All actions',
+      'admSomeone': 'Someone (account deleted)',
+      'admNoActivity': 'Nothing here yet.',
+      'admLoadMore': 'Load more',
+      'admActivityNote': 'Entries are kept for one year. Keys, codes and passwords are never written here.',
+      'admErrNotFound': 'It no longer exists. Reload the page.',
+      'admErrNotYourself': 'You can\'t change your own account here.',
+      'admErrLastAdmin': 'There must always be at least one administrator.',
+      'admErrAccountExists': 'An active account with this email already exists.',
+      'admErrEmailFailed': 'The email could not be sent. Try again later.',
+      'admErrKeyRejected': 'PurpleAir did not accept this key.',
+      'admErrKeyNotRead': 'This is not a READ key. Use the READ key from develop.purpleair.com.',
+      'admErrKeyInUse': 'Stop using this key before deleting it.',
+      'admErrPurpleAir': 'PurpleAir could not be reached. Try again in a moment.',
+      'admErrEncryptionMissing': 'Keys can\'t be stored yet: DATA_ENCRYPTION_KEYS is missing from the server settings.',
+      'admErrEncryptionChanged': 'The stored key can\'t be opened: DATA_ENCRYPTION_KEYS on the server has changed. Add the key again.',
+      'admErrNoKey': 'Add a PurpleAir key first.',
+      'admErrNameTaken': 'Another area already has this name.',
+      'admErrOutOfRange': 'That value is outside the allowed range.',
+      'admErrCodeInvalid': 'The code is wrong or has expired. Ask for a new one.',
+      'admErrInvalid': 'Check the values and try again.',
+      'audit_login': 'Logged in',
+      'audit_login_failed': 'Failed login',
+      'audit_account_locked': 'Account locked',
+      'audit_session_revoked': 'Device logged out',
+      'audit_password_changed': 'Password changed',
+      'audit_password_reset_requested': 'Password reset requested',
+      'audit_password_reset': 'Password reset',
+      'audit_user_invited': 'Invited a user',
+      'audit_invitation_accepted': 'Invitation accepted',
+      'audit_user_role_changed': 'Role changed',
+      'audit_user_deactivated': 'Account deactivated',
+      'audit_user_reactivated': 'Account restored',
+      'audit_purpleair_key_added': 'PurpleAir key added',
+      'audit_purpleair_key_activated': 'PurpleAir key put in use',
+      'audit_purpleair_key_deactivated': 'PurpleAir key taken out of use',
+      'audit_purpleair_key_deleted': 'PurpleAir key deleted',
+      'audit_area_added': 'Polling area added',
+      'audit_area_changed': 'Polling area changed',
+      'audit_area_deleted': 'Polling area deleted',
+      'audit_sensor_changed': 'Sensor changed',
+      'audit_setting_changed': 'Setting changed',
+      'audit_research_export': 'Research data downloaded',
+      'audit_research_script': 'Download script requested',
     },
     'he': {
       'appTitle': 'איכות אוויר',
@@ -530,11 +723,208 @@ class AppLocalizations {
       'resNotFound': 'חלק מהחיישנים כבר אינם במאגר שלנו. טענו מחדש את הדף ובחרו שוב.',
       'resInvalid': 'השרת לא קיבל את הבחירה הזו. בדקו את הימים והעמודות.',
       'resRetry': 'לנסות שוב',
+      'navAdmin': 'ניהול',
+      'admTitle': 'ניהול המערכת',
+      'admAllOk': 'הכול תקין',
+      'admNeedsAttention': 'דורש תשומת לב',
+      'admPollerNeverRan': 'איסוף הנתונים עוד לא רץ',
+      'admPollerRan': 'איסוף הנתונים רץ לאחרונה ב-{time}',
+      'admPollerStopped': 'איסוף הנתונים נעצר: ריצה אחרונה ב-{time}',
+      'admRunningAt': 'פועל · ריצה אחרונה ב-{time}',
+      'admStoppedAt': 'עצר · ריצה אחרונה ב-{time}',
+      'admSummaryCounts': 'חיישנים: {sensors} · אזורים פעילים: {areas} · איסופים שנכשלו (24 שעות): {failures}',
+      'admRemainingPoints': 'נקודות PurpleAir שנותרו: {points}',
+      'admNoKeyInUse': 'אין מפתח PurpleAir: הנתונים לא נאספים.',
+      'admStatus': 'מצב המערכת',
+      'admStatusHint': 'איסוף נתונים, איסופים אחרונים, אחסון',
+      'admUsers': 'משתמשים',
+      'admUsersHint': 'הזמנה, תפקידים, השבתה',
+      'admKeys': 'מפתחות PurpleAir',
+      'admKeysHint': 'המפתח שמשמש לאיסוף הנתונים',
+      'admAreas': 'אזורי איסוף',
+      'admAreasHint': 'מאיפה נאספים החיישנים',
+      'admSensors': 'חיישנים',
+      'admSensorsHint': 'שינוי שם או הסתרה מהמפה',
+      'admSettings': 'הגדרות',
+      'admSettingsHint': 'תדירות איסוף, שמירת נתונים',
+      'admActivity': 'יומן פעילות',
+      'admActivityHint': 'מי עשה מה, ומתי',
+      'admPoller': 'איסוף נתונים',
+      'admFailures24h': 'איסופים שנכשלו (24 שעות)',
+      'admKeyInUse': 'מפתח PurpleAir בשימוש',
+      'admPointsLeft': 'נקודות PurpleAir שנותרו',
+      'admReadings': 'מדידות שמורות (בערך)',
+      'admDatabaseSize': 'גודל מסד הנתונים',
+      'admCacheSize': 'גודל המטמון',
+      'admRecentPolls': 'איסופים אחרונים',
+      'admNoPolls': 'עדיין אין איסופים.',
+      'admPollFailed': 'נכשל',
+      'admPollResult': 'חיישנים: {sensors}, מדידות חדשות: {inserted}',
+      'admKeyFromEnv': 'מהגדרות השרת',
+      'admKeyNone': 'אין',
+      'admActive': 'פעיל',
+      'admPaused': 'מושהה',
+      'admFailing': 'נכשל',
+      'admNotPolledYet': 'עוד לא נאסף',
+      'admLastPoll': 'איסוף אחרון ב-{time}',
+      'admSensorsStored': 'חיישנים שמורים: {n}',
+      'admNoAreas': 'עדיין אין אזורי איסוף.',
+      'admInvite': 'הזמנה',
+      'admInviteTitle': 'הזמנת משתמש',
+      'admInviteAgain': 'שליחת ההזמנה שוב',
+      'admInviteExplain': 'יישלח אליהם דוא״ל עם קישור לבחירת סיסמה. הקישור תקף ל-72 שעות.',
+      'admInviteSent': 'ההזמנה נשלחה.',
+      'admSendInvite': 'שליחת הזמנה',
+      'admFullName': 'שם מלא',
+      'admOrganization': 'ארגון (לא חובה)',
+      'admRoleResearcher': 'חוקר/ת',
+      'admRoleAdmin': 'מנהל/ת',
+      'admInvited': 'הוזמן',
+      'admDeactivated': 'מושבת',
+      'admYou': 'את/ה',
+      'admNeverLoggedIn': 'עוד לא התחבר',
+      'admLastLogin': 'התחברות אחרונה ב-{time}',
+      'admMakeAdmin': 'הפיכה למנהל/ת',
+      'admMakeResearcher': 'הפיכה לחוקר/ת',
+      'admDeactivate': 'השבתה',
+      'admDeactivateTitle': 'להשבית את החשבון?',
+      'admDeactivateBody': '{name} ינותק/תנותק מכל המכשירים ולא יוכל/תוכל להתחבר עד שהחשבון ישוחזר.',
+      'admRestore': 'שחזור החשבון',
+      'admSaved': 'נשמר.',
+      'admKeyEnvExplain': 'לא נוסף כאן מפתח, ולכן משמש המפתח מהגדרות השרת (PURPLEAIR_API_KEY).',
+      'admAddKey': 'הוספת מפתח',
+      'admKeysExplain': 'המפתחות נבדקים מול PurpleAir לפני השמירה ונשמרים מוצפנים; רק 4 התווים האחרונים מוצגים. איסוף הנתונים משתמש במפתח שבשימוש החל מהריצה הבאה.',
+      'admNoStoredKeys': 'עדיין לא נוספו מפתחות.',
+      'admInUse': 'בשימוש',
+      'admKeyFailed': 'הבדיקה נכשלה',
+      'admKeyAddedOn': 'נוסף ב-{time}',
+      'admKeyChecked': 'נבדק ב-{time}',
+      'admMore': 'עוד',
+      'admKeyCheck': 'בדיקה מול PurpleAir',
+      'admKeyUse': 'שימוש במפתח זה',
+      'admDelete': 'מחיקה',
+      'admDeleted': 'נמחק.',
+      'admKeyWorks': 'המפתח תקין.',
+      'admKeySwitched': 'איסוף הנתונים ישתמש במפתח זה החל מהריצה הבאה.',
+      'admKeyDeactivateTitle': 'להפסיק להשתמש במפתח?',
+      'admKeyDeactivateBody': 'איסוף הנתונים יחזור למפתח שבהגדרות השרת, אם יש כזה; אחרת הוא ייעצר.',
+      'admKeyDeleteTitle': 'למחוק את המפתח?',
+      'admKeyDeleteBody': '"{label}" יוסר מהאפליקציה. הוא נשאר תקף ב-PurpleAir עד שתמחקו אותו שם.',
+      'admAddKeyExplain': 'מפתח READ של PurpleAir, מתוך develop.purpleair.com.',
+      'admKeyLabel': 'שם',
+      'admKeyLabelHint': 'לדוגמה: מפתח המעבדה 2027',
+      'admKeyValue': 'מפתח PurpleAir',
+      'admKeyUseNow': 'להשתמש בו כעת',
+      'admCheckAndSave': 'בדיקה ושמירה',
+      'admKeyAdded': 'המפתח נשמר.',
+      'admKeyAddedPoints': 'המפתח נשמר. נקודות PurpleAir שנותרו: {points}',
+      'admAddArea': 'הוספת אזור',
+      'admEditArea': 'עריכת אזור',
+      'admAreasExplain': 'איסוף הנתונים מבקש מ-PurpleAir כל חיישן חיצוני בתוך כל אזור פעיל.',
+      'admEdit': 'עריכה',
+      'admPause': 'השהיה',
+      'admResume': 'חידוש',
+      'admAreaPaused': 'האזור הושהה.',
+      'admAreaResumed': 'האזור חודש; הוא ייאסף בריצה הבאה.',
+      'admAreaDeleteTitle': 'למחוק את האזור?',
+      'admAreaDeleteBody': '"{name}" לא ייאסף יותר. החיישנים והמדידות שלו נשארים.',
+      'admAreaName': 'שם האזור',
+      'admAreaTapFirst': 'הקישו על פינה אחת של האזור במפה, או הקלידו את גבולותיו למטה.',
+      'admAreaTapSecond': 'עכשיו הקישו על הפינה הנגדית.',
+      'admNorth': 'צפון (קו רוחב)',
+      'admSouth': 'דרום (קו רוחב)',
+      'admEast': 'מזרח (קו אורך)',
+      'admWest': 'מערב (קו אורך)',
+      'admAreaDraw': 'סמנו את האזור או הקלידו את גבולותיו.',
+      'admAreaBadShape': 'הצפון צריך להיות מעל הדרום והמזרח מימין למערב.',
+      'admAreaTooBig': 'אזור יכול להשתרע לכל היותר על 2 מעלות לכל כיוון. סמנו כמה אזורים קטנים יותר.',
+      'admAreaNeedsName': 'תנו שם לאזור.',
+      'admEstimate': 'בדיקת חיישנים ועלות',
+      'admEstimateSensors': 'חיישנים חיצוניים של PurpleAir כאן: {n} ({stored} כבר במאגר שלנו).',
+      'admEstimatePoints': 'האיסוף שלו ידרוש עד כ-{points} נקודות בחודש.',
+      'admEstimateNote': 'הערכה עליונה: חיישנים × שדות מבוקשים × איסופים בחודש בתדירות הנוכחית.',
+      'admSaveArea': 'שמירת האזור',
+      'admAreaSaveNote': 'אזור שנשמר ייאסף החל מהריצה הבאה, בתוך כמה דקות.',
+      'admDisplayName': 'השם במפה',
+      'admDisplayNameHint': 'השאירו ריק כדי להשתמש בשם מ-PurpleAir.',
+      'admHideSensor': 'הסתרה מהציבור',
+      'admHideSensorHint': 'חיישנים מוסתרים אינם מופיעים במפה, ברשימות ובגרפים. חוקרים עדיין רואים אותם.',
+      'admSave': 'שמירה',
+      'admHidden': 'מוסתר',
+      'admLastReading': 'מדידה אחרונה ב-{time}',
+      'admPurpleAirName': 'ב-PurpleAir: {name}',
+      'admInterval': 'תדירות האיסוף',
+      'admIntervalHint': 'כל כמה זמן נאסף כל אזור. איסוף תכוף יותר צורך יותר נקודות PurpleAir.',
+      'admMinutes': '{m} דק׳',
+      'admDaysN': '{n} ימים',
+      'admArrow': '←',
+      'admShown': 'מוצג',
+      'admEdgesChanged': 'גבולות חדשים',
+      'admNameFromPurpleAir': 'השם מ-PurpleAir',
+      'admKeyEnding': 'מפתח שמסתיים ב-{hint}',
+      'admDetResearch': 'חיישנים: {sensors} · ימים: {days} · מיצוע: {bucket} · עמודות: {fields}',
+      'admRetention': 'שמירת נתונים',
+      'admRetentionHint': 'כמה ימים של מדידות לשמור. מדידות ישנות יותר נמחקות בכל לילה.',
+      'admDays': 'ימים',
+      'admRange': '{min} עד {max}',
+      'admRetentionLowerNote': 'הקטנה מוחקת נתונים לצמיתות, ולכן יישלח אליכם קודם קוד אישור בדוא״ל.',
+      'admCodeTitle': 'קוד אישור',
+      'admCodeBody': 'שלחנו אליכם בדוא״ל קוד בן 6 ספרות כדי לשמור מדידות למשך {days} ימים. הקוד תקף {minutes} דקות.',
+      'admCode': 'קוד',
+      'admConfirm': 'אישור',
+      'admAllActions': 'כל הפעולות',
+      'admSomeone': 'מישהו (החשבון נמחק)',
+      'admNoActivity': 'אין כאן עדיין כלום.',
+      'admLoadMore': 'טעינת עוד',
+      'admActivityNote': 'הרשומות נשמרות שנה אחת. מפתחות, קודים וסיסמאות לעולם אינם נרשמים כאן.',
+      'admErrNotFound': 'הפריט כבר לא קיים. טענו מחדש את הדף.',
+      'admErrNotYourself': 'לא ניתן לשנות כאן את החשבון שלכם.',
+      'admErrLastAdmin': 'חייב להיות תמיד לפחות מנהל/ת אחד/ת.',
+      'admErrAccountExists': 'כבר קיים חשבון פעיל עם כתובת דוא״ל זו.',
+      'admErrEmailFailed': 'לא ניתן היה לשלוח את הדוא״ל. נסו שוב מאוחר יותר.',
+      'admErrKeyRejected': 'PurpleAir לא קיבל את המפתח הזה.',
+      'admErrKeyNotRead': 'זה לא מפתח READ. השתמשו במפתח ה-READ מתוך develop.purpleair.com.',
+      'admErrKeyInUse': 'הפסיקו להשתמש במפתח לפני מחיקתו.',
+      'admErrPurpleAir': 'לא ניתן היה להתחבר ל-PurpleAir. נסו שוב בעוד רגע.',
+      'admErrEncryptionMissing': 'עדיין לא ניתן לשמור מפתחות: DATA_ENCRYPTION_KEYS חסר בהגדרות השרת.',
+      'admErrEncryptionChanged': 'לא ניתן לפתוח את המפתח השמור: DATA_ENCRYPTION_KEYS בשרת השתנה. הוסיפו את המפתח שוב.',
+      'admErrNoKey': 'הוסיפו קודם מפתח PurpleAir.',
+      'admErrNameTaken': 'לאזור אחר כבר יש את השם הזה.',
+      'admErrOutOfRange': 'הערך מחוץ לטווח המותר.',
+      'admErrCodeInvalid': 'הקוד שגוי או שפג תוקפו. בקשו קוד חדש.',
+      'admErrInvalid': 'בדקו את הערכים ונסו שוב.',
+      'audit_login': 'התחברות',
+      'audit_login_failed': 'התחברות שנכשלה',
+      'audit_account_locked': 'החשבון ננעל',
+      'audit_session_revoked': 'מכשיר נותק',
+      'audit_password_changed': 'הסיסמה שונתה',
+      'audit_password_reset_requested': 'התבקש איפוס סיסמה',
+      'audit_password_reset': 'הסיסמה אופסה',
+      'audit_user_invited': 'הזמנת משתמש',
+      'audit_invitation_accepted': 'ההזמנה התקבלה',
+      'audit_user_role_changed': 'התפקיד שונה',
+      'audit_user_deactivated': 'החשבון הושבת',
+      'audit_user_reactivated': 'החשבון שוחזר',
+      'audit_purpleair_key_added': 'נוסף מפתח PurpleAir',
+      'audit_purpleair_key_activated': 'מפתח PurpleAir הוכנס לשימוש',
+      'audit_purpleair_key_deactivated': 'מפתח PurpleAir הוצא משימוש',
+      'audit_purpleair_key_deleted': 'מפתח PurpleAir נמחק',
+      'audit_area_added': 'נוסף אזור איסוף',
+      'audit_area_changed': 'אזור איסוף שונה',
+      'audit_area_deleted': 'אזור איסוף נמחק',
+      'audit_sensor_changed': 'חיישן שונה',
+      'audit_setting_changed': 'הגדרה שונתה',
+      'audit_research_export': 'הורדת נתוני מחקר',
+      'audit_research_script': 'בקשת סקריפט הורדה',
     },
   };
 
   String _t(String key) =>
       _values[locale.languageCode]?[key] ?? _values['en']![key] ?? key;
+
+  /// A date or time inside a sentence, kept left to right so a Hebrew
+  /// sentence can't reorder its number groups (same as ltr() in format.dart).
+  static String _isolate(String text) => '⁦$text⁩';
 
   String get appTitle => _t('appTitle');
   String get mapTitle => _t('mapTitle');
@@ -769,6 +1159,184 @@ class AppLocalizations {
   String get resNotFound => _t('resNotFound');
   String get resInvalid => _t('resInvalid');
   String get resRetry => _t('resRetry');
+  String get navAdmin => _t('navAdmin');
+  String get admTitle => _t('admTitle');
+  String get admAllOk => _t('admAllOk');
+  String get admNeedsAttention => _t('admNeedsAttention');
+  String get admPollerNeverRan => _t('admPollerNeverRan');
+  String admPollerRan(String time) => _t('admPollerRan').replaceAll('{time}', _isolate(time));
+  String admRunningAt(String time) => _t('admRunningAt').replaceAll('{time}', _isolate(time));
+  String admStoppedAt(String time) => _t('admStoppedAt').replaceAll('{time}', _isolate(time));
+  String admPollerStopped(String time) => _t('admPollerStopped').replaceAll('{time}', _isolate(time));
+  String admSummaryCounts(int sensors, int areas, int failures) => _t('admSummaryCounts').replaceAll('{sensors}', '$sensors').replaceAll('{areas}', '$areas').replaceAll('{failures}', '$failures');
+  String admRemainingPoints(String points) => _t('admRemainingPoints').replaceAll('{points}', points);
+  String get admNoKeyInUse => _t('admNoKeyInUse');
+  String get admStatus => _t('admStatus');
+  String get admStatusHint => _t('admStatusHint');
+  String get admUsers => _t('admUsers');
+  String get admUsersHint => _t('admUsersHint');
+  String get admKeys => _t('admKeys');
+  String get admKeysHint => _t('admKeysHint');
+  String get admAreas => _t('admAreas');
+  String get admAreasHint => _t('admAreasHint');
+  String get admSensors => _t('admSensors');
+  String get admSensorsHint => _t('admSensorsHint');
+  String get admSettings => _t('admSettings');
+  String get admSettingsHint => _t('admSettingsHint');
+  String get admActivity => _t('admActivity');
+  String get admActivityHint => _t('admActivityHint');
+  String get admPoller => _t('admPoller');
+  String get admFailures24h => _t('admFailures24h');
+  String get admKeyInUse => _t('admKeyInUse');
+  String get admPointsLeft => _t('admPointsLeft');
+  String get admReadings => _t('admReadings');
+  String get admDatabaseSize => _t('admDatabaseSize');
+  String get admCacheSize => _t('admCacheSize');
+  String get admRecentPolls => _t('admRecentPolls');
+  String get admNoPolls => _t('admNoPolls');
+  String get admPollFailed => _t('admPollFailed');
+  String admPollResult(int sensors, int inserted) => _t('admPollResult').replaceAll('{sensors}', '$sensors').replaceAll('{inserted}', '$inserted');
+  String get admKeyFromEnv => _t('admKeyFromEnv');
+  String get admKeyNone => _t('admKeyNone');
+  String get admActive => _t('admActive');
+  String get admPaused => _t('admPaused');
+  String get admFailing => _t('admFailing');
+  String get admNotPolledYet => _t('admNotPolledYet');
+  String admLastPoll(String time) => _t('admLastPoll').replaceAll('{time}', _isolate(time));
+  String admSensorsStored(int n) => _t('admSensorsStored').replaceAll('{n}', '$n');
+  String get admNoAreas => _t('admNoAreas');
+  String get admInvite => _t('admInvite');
+  String get admInviteTitle => _t('admInviteTitle');
+  String get admInviteAgain => _t('admInviteAgain');
+  String get admInviteExplain => _t('admInviteExplain');
+  String get admInviteSent => _t('admInviteSent');
+  String get admSendInvite => _t('admSendInvite');
+  String get admFullName => _t('admFullName');
+  String get admOrganization => _t('admOrganization');
+  String get admRoleResearcher => _t('admRoleResearcher');
+  String get admRoleAdmin => _t('admRoleAdmin');
+  String get admInvited => _t('admInvited');
+  String get admDeactivated => _t('admDeactivated');
+  String get admYou => _t('admYou');
+  String get admNeverLoggedIn => _t('admNeverLoggedIn');
+  String admLastLogin(String time) => _t('admLastLogin').replaceAll('{time}', _isolate(time));
+  String get admMakeAdmin => _t('admMakeAdmin');
+  String get admMakeResearcher => _t('admMakeResearcher');
+  String get admDeactivate => _t('admDeactivate');
+  String get admDeactivateTitle => _t('admDeactivateTitle');
+  String admDeactivateBody(String name) => _t('admDeactivateBody').replaceAll('{name}', name);
+  String get admRestore => _t('admRestore');
+  String get admSaved => _t('admSaved');
+  String get admKeyEnvExplain => _t('admKeyEnvExplain');
+  String get admAddKey => _t('admAddKey');
+  String get admKeysExplain => _t('admKeysExplain');
+  String get admNoStoredKeys => _t('admNoStoredKeys');
+  String get admInUse => _t('admInUse');
+  String get admKeyFailed => _t('admKeyFailed');
+  String admKeyAddedOn(String time) => _t('admKeyAddedOn').replaceAll('{time}', _isolate(time));
+  String admKeyChecked(String time) => _t('admKeyChecked').replaceAll('{time}', _isolate(time));
+  String get admMore => _t('admMore');
+  String get admKeyCheck => _t('admKeyCheck');
+  String get admKeyUse => _t('admKeyUse');
+  String get admDelete => _t('admDelete');
+  String get admDeleted => _t('admDeleted');
+  String get admKeyWorks => _t('admKeyWorks');
+  String get admKeySwitched => _t('admKeySwitched');
+  String get admKeyDeactivateTitle => _t('admKeyDeactivateTitle');
+  String get admKeyDeactivateBody => _t('admKeyDeactivateBody');
+  String get admKeyDeleteTitle => _t('admKeyDeleteTitle');
+  String admKeyDeleteBody(String label) => _t('admKeyDeleteBody').replaceAll('{label}', label);
+  String get admAddKeyExplain => _t('admAddKeyExplain');
+  String get admKeyLabel => _t('admKeyLabel');
+  String get admKeyLabelHint => _t('admKeyLabelHint');
+  String get admKeyValue => _t('admKeyValue');
+  String get admKeyUseNow => _t('admKeyUseNow');
+  String get admCheckAndSave => _t('admCheckAndSave');
+  String get admKeyAdded => _t('admKeyAdded');
+  String admKeyAddedPoints(String points) => _t('admKeyAddedPoints').replaceAll('{points}', points);
+  String get admAddArea => _t('admAddArea');
+  String get admEditArea => _t('admEditArea');
+  String get admAreasExplain => _t('admAreasExplain');
+  String get admEdit => _t('admEdit');
+  String get admPause => _t('admPause');
+  String get admResume => _t('admResume');
+  String get admAreaPaused => _t('admAreaPaused');
+  String get admAreaResumed => _t('admAreaResumed');
+  String get admAreaDeleteTitle => _t('admAreaDeleteTitle');
+  String admAreaDeleteBody(String name) => _t('admAreaDeleteBody').replaceAll('{name}', name);
+  String get admAreaName => _t('admAreaName');
+  String get admAreaTapFirst => _t('admAreaTapFirst');
+  String get admAreaTapSecond => _t('admAreaTapSecond');
+  String get admNorth => _t('admNorth');
+  String get admSouth => _t('admSouth');
+  String get admEast => _t('admEast');
+  String get admWest => _t('admWest');
+  String get admAreaDraw => _t('admAreaDraw');
+  String get admAreaBadShape => _t('admAreaBadShape');
+  String get admAreaTooBig => _t('admAreaTooBig');
+  String get admAreaNeedsName => _t('admAreaNeedsName');
+  String get admEstimate => _t('admEstimate');
+  String admEstimateSensors(int n, int stored) => _t('admEstimateSensors').replaceAll('{n}', '$n').replaceAll('{stored}', '$stored');
+  String admEstimatePoints(String points) => _t('admEstimatePoints').replaceAll('{points}', points);
+  String get admEstimateNote => _t('admEstimateNote');
+  String get admSaveArea => _t('admSaveArea');
+  String get admAreaSaveNote => _t('admAreaSaveNote');
+  String get admDisplayName => _t('admDisplayName');
+  String get admDisplayNameHint => _t('admDisplayNameHint');
+  String get admHideSensor => _t('admHideSensor');
+  String get admHideSensorHint => _t('admHideSensorHint');
+  String get admSave => _t('admSave');
+  String get admHidden => _t('admHidden');
+  String admLastReading(String time) => _t('admLastReading').replaceAll('{time}', _isolate(time));
+  String admPurpleAirName(String name) => _t('admPurpleAirName').replaceAll('{name}', name);
+  String get admInterval => _t('admInterval');
+  String get admIntervalHint => _t('admIntervalHint');
+  String admMinutes(int m) => _t('admMinutes').replaceAll('{m}', '$m');
+  String admDaysN(int n) => _t('admDaysN').replaceAll('{n}', '$n');
+  String get admShown => _t('admShown');
+  /// Points from the old value to the new one, in the reading direction.
+  String get admArrow => _t('admArrow');
+  String get admEdgesChanged => _t('admEdgesChanged');
+  String get admNameFromPurpleAir => _t('admNameFromPurpleAir');
+  String admKeyEnding(String hint) => _t('admKeyEnding').replaceAll('{hint}', hint);
+  String admDetResearch(Object sensors, Object days, Object bucket, Object fields) => _t('admDetResearch')
+      .replaceAll('{sensors}', '$sensors').replaceAll('{days}', '$days').replaceAll('{bucket}', '$bucket').replaceAll('{fields}', '$fields');
+  String get admRetention => _t('admRetention');
+  String get admRetentionHint => _t('admRetentionHint');
+  String get admDays => _t('admDays');
+  String admRange(int min, int max) => _t('admRange').replaceAll('{min}', '$min').replaceAll('{max}', '$max');
+  String get admRetentionLowerNote => _t('admRetentionLowerNote');
+  String get admCodeTitle => _t('admCodeTitle');
+  String admCodeBody(int days, int minutes) => _t('admCodeBody').replaceAll('{days}', '$days').replaceAll('{minutes}', '$minutes');
+  String get admCode => _t('admCode');
+  String get admConfirm => _t('admConfirm');
+  String get admAllActions => _t('admAllActions');
+  String get admSomeone => _t('admSomeone');
+  String get admNoActivity => _t('admNoActivity');
+  String get admLoadMore => _t('admLoadMore');
+  String get admActivityNote => _t('admActivityNote');
+  String get admErrNotFound => _t('admErrNotFound');
+  String get admErrNotYourself => _t('admErrNotYourself');
+  String get admErrLastAdmin => _t('admErrLastAdmin');
+  String get admErrAccountExists => _t('admErrAccountExists');
+  String get admErrEmailFailed => _t('admErrEmailFailed');
+  String get admErrKeyRejected => _t('admErrKeyRejected');
+  String get admErrKeyNotRead => _t('admErrKeyNotRead');
+  String get admErrKeyInUse => _t('admErrKeyInUse');
+  String get admErrPurpleAir => _t('admErrPurpleAir');
+  String get admErrEncryptionMissing => _t('admErrEncryptionMissing');
+  String get admErrEncryptionChanged => _t('admErrEncryptionChanged');
+  String get admErrNoKey => _t('admErrNoKey');
+  String get admErrNameTaken => _t('admErrNameTaken');
+  String get admErrOutOfRange => _t('admErrOutOfRange');
+  String get admErrCodeInvalid => _t('admErrCodeInvalid');
+  String get admErrInvalid => _t('admErrInvalid');
+
+  /// An activity-log action from the server's name (unknown ones as sent).
+  String auditAction(String action) {
+    final key = 'audit_$action';
+    return (_values['en']!.containsKey(key)) ? _t(key) : action;
+  }
   String resCoverage(String first, String last) =>
       _t('resCoverage').replaceAll('{first}', first).replaceAll('{last}', last);
   String resPreviewRows(int n) => _t('resPreviewRows').replaceAll('{n}', '$n');

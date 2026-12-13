@@ -40,9 +40,14 @@ Future<dynamic> sendJson(
   };
   http.Response response;
   try {
-    final request = method == 'GET'
-        ? client.get(uri, headers: headers)
-        : client.post(uri, headers: headers, body: body == null ? null : jsonEncode(body));
+    final encoded = body == null ? null : jsonEncode(body);
+    final request = switch (method) {
+      'GET' => client.get(uri, headers: headers),
+      'PUT' => client.put(uri, headers: headers, body: encoded),
+      'PATCH' => client.patch(uri, headers: headers, body: encoded),
+      'DELETE' => client.delete(uri, headers: headers),
+      _ => client.post(uri, headers: headers, body: encoded),
+    };
     response = await request.timeout(timeout);
   } catch (_) {
     throw AuthError('network');
