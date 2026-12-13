@@ -79,7 +79,8 @@ def migrated_database():
 
 
 TABLES = ("audit_log", "one_time_codes", "user_sessions", "users",
-          "readings", "sensors", "poll_runs", "polling_boxes")
+          "readings", "sensors", "poll_runs", "polling_boxes", "purpleair_keys", "app_settings",
+          "system_heartbeats")
 
 
 @pytest.fixture

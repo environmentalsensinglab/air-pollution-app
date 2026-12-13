@@ -103,3 +103,20 @@ Someone asked to reset the password of your account. To choose a new password, o
 If this wasn't you, ignore this email. Your current password stays the same.
 """
     return subject, body
+
+
+def admin_code(full_name: str, code: str, what_he: str, what_en: str, minutes: int) -> tuple[str, str]:
+    subject = "קוד אישור / Confirmation code - Air Quality Monitor"
+    body = f"""שלום {full_name},
+
+קוד האישור עבור {what_he} הוא: {code}
+הקוד תקף {minutes} דקות. אם לא ביקשת זאת, אל תמסור/י את הקוד לאף אחד ובדוק/י מי משתמש בחשבון.
+
+---
+
+Hello {full_name},
+
+The confirmation code to {what_en} is: {code}
+It is valid for {minutes} minutes. If this wasn't you, don't share the code and check who is using your account.
+"""
+    return subject, body

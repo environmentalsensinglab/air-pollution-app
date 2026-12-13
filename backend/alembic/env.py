@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from app.core.database import Base
 from app.models import sensor, reading, user
 # Import additional models created during implementation
-from app.models import api_key, polling
+from app.models import polling, purpleair_key
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

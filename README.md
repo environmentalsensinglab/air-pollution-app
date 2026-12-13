@@ -95,6 +95,22 @@ Common parameters: `sensors` (indexes, comma-separated) and/or `box_id`, `start`
 
 The script asks for the researcher's login, downloads everything our database holds, and fetches the rest straight from PurpleAir with the researcher's own key (`PURPLEAIR_API_KEY` or asked at run time; sent only to PurpleAir): sensors we don't poll, periods before, after or between what we hold, and PurpleAir columns we don't store (`extra_fields`). Each row's `source` column says where it came from.
 
+### Administration
+
+Admins manage the lab's setup through `/api/v1/admin/...` (the app screens come in the next PR):
+
+| Endpoint | What it does |
+|---|---|
+| `GET /admin/users`, `POST /admin/users/invite`, `PATCH /admin/users/{id}` | List, invite, change role, deactivate (logs out everywhere) or restore. Nobody changes their own account, so an admin always remains |
+| `GET/POST /admin/keys`, `POST /admin/keys/{id}/check`, `/activate`, `/deactivate`, `DELETE /admin/keys/{id}` | PurpleAir read keys: checked with PurpleAir, stored encrypted with `DATA_ENCRYPTION_KEYS`, one active at a time. The poller uses the active key from its next run; with none active it uses `PURPLEAIR_API_KEY` |
+| `GET/POST /admin/areas`, `POST /admin/areas/estimate`, `PATCH`/`DELETE /admin/areas/{id}` | Polling areas: sensors PurpleAir has inside and an upper estimate of the points per month before saving; pause, resume, rename, resize, delete (readings stay) |
+| `GET /admin/sensors`, `PATCH /admin/sensors/{index}` | Rename for the map or hide from the public |
+| `GET /admin/settings`, `PUT /admin/settings/polling-interval`, `POST /admin/settings/retention` | Polling interval (60 to 3600 seconds); days of readings kept (30 to 3650). Lowering retention emails the admin a 6-digit code first |
+| `GET /admin/status` | Poller heartbeat, recent polls and failures, database and Redis size, the key in use and PurpleAir's remaining points |
+| `GET /admin/audit` | The activity log, filtered by action or person, newest first |
+
+Every change is written to the activity log; keys and codes never are.
+
 ### Tests
 
 ```bash
