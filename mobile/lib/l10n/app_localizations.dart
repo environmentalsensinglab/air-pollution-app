@@ -383,13 +383,19 @@ class AppLocalizations {
       'admAreaDeleteTitle': 'Delete this area?',
       'admAreaDeleteBody': '"{name}" will no longer be collected. Its sensors and readings stay.',
       'admAreaName': 'Area name',
-      'admAreaTapFirst': 'Tap one corner of the area on the map, or type its edges below.',
+      'admAreaTapFirst': 'Tap one corner of the area on the map, then the opposite corner.',
+      'admGoToPlace': 'Go to a place',
+      'admNoPlaces': 'No places found.',
+      'admUseOutline': 'Use the outline of {name}',
+      'admTypeEdges': 'Type coordinates instead',
+      'admHideEdges': 'Hide the coordinates',
+      'admAreaSize': 'About {ns} km north to south and {ew} km east to west',
       'admAreaTapSecond': 'Now tap the opposite corner.',
       'admNorth': 'North (latitude)',
       'admSouth': 'South (latitude)',
       'admEast': 'East (longitude)',
       'admWest': 'West (longitude)',
-      'admAreaDraw': 'Draw the area or type its edges.',
+      'admAreaDraw': 'Tap two opposite corners on the map.',
       'admAreaBadShape': 'North must be above south and east right of west.',
       'admAreaTooBig': 'An area can be at most 2 degrees each way. Draw several smaller ones.',
       'admAreaNeedsName': 'Give the area a name.',
@@ -829,13 +835,19 @@ class AppLocalizations {
       'admAreaDeleteTitle': 'למחוק את האזור?',
       'admAreaDeleteBody': '"{name}" לא ייאסף יותר. החיישנים והמדידות שלו נשארים.',
       'admAreaName': 'שם האזור',
-      'admAreaTapFirst': 'הקישו על פינה אחת של האזור במפה, או הקלידו את גבולותיו למטה.',
+      'admAreaTapFirst': 'הקישו על פינה אחת של האזור במפה, ואחר כך על הפינה הנגדית.',
+      'admGoToPlace': 'מעבר למקום',
+      'admNoPlaces': 'לא נמצאו מקומות.',
+      'admUseOutline': 'שימוש בגבולות של {name}',
+      'admTypeEdges': 'הקלדת קואורדינטות במקום',
+      'admHideEdges': 'הסתרת הקואורדינטות',
+      'admAreaSize': 'בערך {ns} ק״מ מצפון לדרום ו-{ew} ק״מ ממזרח למערב',
       'admAreaTapSecond': 'עכשיו הקישו על הפינה הנגדית.',
       'admNorth': 'צפון (קו רוחב)',
       'admSouth': 'דרום (קו רוחב)',
       'admEast': 'מזרח (קו אורך)',
       'admWest': 'מערב (קו אורך)',
-      'admAreaDraw': 'סמנו את האזור או הקלידו את גבולותיו.',
+      'admAreaDraw': 'הקישו על שתי פינות נגדיות במפה.',
       'admAreaBadShape': 'הצפון צריך להיות מעל הדרום והמזרח מימין למערב.',
       'admAreaTooBig': 'אזור יכול להשתרע לכל היותר על 2 מעלות לכל כיוון. סמנו כמה אזורים קטנים יותר.',
       'admAreaNeedsName': 'תנו שם לאזור.',
@@ -1267,6 +1279,12 @@ class AppLocalizations {
   String get admAreaName => _t('admAreaName');
   String get admAreaTapFirst => _t('admAreaTapFirst');
   String get admAreaTapSecond => _t('admAreaTapSecond');
+  String get admGoToPlace => _t('admGoToPlace');
+  String get admNoPlaces => _t('admNoPlaces');
+  String admUseOutline(String name) => _t('admUseOutline').replaceAll('{name}', name);
+  String get admTypeEdges => _t('admTypeEdges');
+  String get admHideEdges => _t('admHideEdges');
+  String admAreaSize(String ns, String ew) => _t('admAreaSize').replaceAll('{ns}', ns).replaceAll('{ew}', ew);
   String get admNorth => _t('admNorth');
   String get admSouth => _t('admSouth');
   String get admEast => _t('admEast');

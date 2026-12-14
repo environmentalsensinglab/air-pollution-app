@@ -213,6 +213,13 @@ void main() {
     final fake = FakeAdmin();
     await _pump(tester, await _admin(), AreaEditor(api: fake.api));
 
+    // The map is the default; the coordinate fields are one tap away.
+    expect(find.text(t.admAreaTapFirst), findsOneWidget);
+    expect(find.widgetWithText(TextField, t.admNorth), findsNothing);
+    await tester.tap(find.text(t.admTypeEdges));
+    await tester.pumpAndSettle();
+    expect(find.text(t.admHideEdges), findsOneWidget);
+
     Future<void> edges(String n, String s, String e, String w) async {
       await tester.enterText(find.widgetWithText(TextField, t.admNorth), n);
       await tester.enterText(find.widgetWithText(TextField, t.admSouth), s);
@@ -227,6 +234,8 @@ void main() {
     expect(find.text(t.admAreaTooBig), findsOneWidget);
     await edges('31.92', '31.87', '35.04', '34.98');
     expect(find.text(t.admAreaBadShape), findsNothing);
+    // 0.05 degrees of latitude is about 5.6 km; 0.06 of longitude at 31.9 N about 5.7 km.
+    expect(find.text(t.admAreaSize('5.6', '5.7')), findsOneWidget);
 
     await tester.tap(find.text(t.admEstimate));
     await tester.pumpAndSettle();

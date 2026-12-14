@@ -1,7 +1,9 @@
 // Polling areas: the list, pause and resume, and an editor where the area
-// is drawn on the map (tap two opposite corners) or typed, with the sensors
-// inside and the PurpleAir points it would use shown before saving.
+// is drawn on the map (tap two opposite corners, after jumping to a place if
+// needed) or, optionally, typed, with the sensors inside and the PurpleAir
+// points it would use shown before saving.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -12,7 +14,9 @@ import 'package:provider/provider.dart';
 import 'package:mobile/core/admin/admin_api.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/config/constants.dart';
+import 'package:mobile/core/services/api_client.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/models/place_suggestion.dart';
 import 'package:mobile/screens/admin/admin_common.dart';
 import 'package:mobile/screens/admin/status_screen.dart' show areaStatusTile;
 import 'package:mobile/widgets/account_form.dart';
@@ -125,7 +129,14 @@ class _AreaEditorState extends State<AreaEditor> {
   final _s = TextEditingController();
   final _e = TextEditingController();
   final _w = TextEditingController();
+  final _map = MapController();
+  final _place = TextEditingController();
   LatLng? _corner; // first tapped corner, waiting for the second
+  bool _typing = false; // the coordinate fields are shown
+  List<PlaceSuggestion>? _places; // null: no search shown
+  PlaceSuggestion? _picked; // the place jumped to, offered as an outline
+  Timer? _debounce;
+  int _searchSeq = 0;
   AreaEstimate? _estimate;
   bool _busy = false;
   String? _error;
@@ -139,9 +150,11 @@ class _AreaEditorState extends State<AreaEditor> {
 
   @override
   void dispose() {
-    for (final c in [_name, _n, _s, _e, _w]) {
+    for (final c in [_name, _n, _s, _e, _w, _place]) {
       c.dispose();
     }
+    _debounce?.cancel();
+    _map.dispose();
     super.dispose();
   }
 
@@ -186,6 +199,76 @@ class _AreaEditorState extends State<AreaEditor> {
         west: math.min(a.longitude, p.longitude),
       ));
     });
+  }
+
+  void _searchChanged(String text) {
+    _debounce?.cancel();
+    final q = text.trim();
+    if (q.length < 2) {
+      setState(() => _places = null);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 350), () => _search(q));
+  }
+
+  Future<void> _search(String q) async {
+    final seq = ++_searchSeq;
+    final lang = Localizations.localeOf(context).languageCode;
+    LatLng? near;
+    try {
+      near = _map.camera.center;
+    } catch (_) {}
+    try {
+      final found = await ApiClient().searchSuggestions(q,
+          lang: lang, nearLat: near?.latitude, nearLon: near?.longitude);
+      if (mounted && seq == _searchSeq) setState(() => _places = found.take(5).toList());
+    } catch (_) {
+      if (mounted && seq == _searchSeq) setState(() => _places = const []);
+    }
+  }
+
+  /// Moves the map to the place; its outline can then be used as the area.
+  void _goTo(PlaceSuggestion p) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _places = null;
+      _place.text = p.label;
+      _picked = _outline(p) == null ? null : p;
+    });
+    final o = _outline(p);
+    if (o != null) {
+      _map.fitCamera(CameraFit.bounds(
+          bounds: LatLngBounds(LatLng(o.south, o.west), LatLng(o.north, o.east)),
+          padding: const EdgeInsets.all(24)));
+    } else {
+      _map.move(LatLng(p.lat, p.lon), 13);
+    }
+  }
+
+  static AreaBounds? _outline(PlaceSuggestion p) {
+    final (n, s, e, w) = (p.north, p.south, p.east, p.west);
+    if (n == null || s == null || e == null || w == null || n <= s || e <= w) return null;
+    return AreaBounds(north: n, south: s, east: e, west: w);
+  }
+
+  void _useOutline() {
+    final o = _outline(_picked!);
+    if (o == null) return;
+    setState(() {
+      _corner = null;
+      _estimate = null;
+      _setBounds(o);
+    });
+  }
+
+  /// "About 13 km north to south and 14 km east to west".
+  String? _sizeText(AppLocalizations t, AreaBounds b) {
+    if (b.north <= b.south || b.east <= b.west) return null;
+    const kmPerDegree = 111.32;
+    final ns = (b.north - b.south) * kmPerDegree;
+    final ew = (b.east - b.west) * kmPerDegree * math.cos((b.north + b.south) / 2 * math.pi / 180);
+    String km(double v) => v < 10 ? v.toStringAsFixed(1) : v.round().toString();
+    return t.admAreaSize(km(ns), km(ew));
   }
 
   Future<void> _run(Future<void> Function(String token) action) async {
@@ -233,16 +316,20 @@ class _AreaEditorState extends State<AreaEditor> {
         LatLng(b.south, b.west),
       ];
 
-  Widget _map(BuildContext context) {
+  Widget _mapView(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final b = _bounds;
     final start = widget.area?.bounds;
     return FlutterMap(
+      mapController: _map,
       options: MapOptions(
-        initialCenter: start == null
-            ? const LatLng(AppConstants.defaultMapLatitude, AppConstants.defaultMapLongitude)
-            : LatLng((start.north + start.south) / 2, (start.east + start.west) / 2),
+        initialCenter: const LatLng(AppConstants.defaultMapLatitude, AppConstants.defaultMapLongitude),
         initialZoom: 11,
+        initialCameraFit: start == null
+            ? null
+            : CameraFit.bounds(
+                bounds: LatLngBounds(LatLng(start.south, start.west), LatLng(start.north, start.east)),
+                padding: const EdgeInsets.all(32)),
         minZoom: AppConstants.mapMinZoom,
         maxZoom: AppConstants.mapMaxZoom,
         onTap: (_, p) => _tap(p),
@@ -305,6 +392,7 @@ class _AreaEditorState extends State<AreaEditor> {
     final t = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final problem = _boundsProblem(t);
+    final bounds = _bounds;
     final est = _estimate;
     return AdminPage(
       title: widget.area == null ? t.admAddArea : t.admEditArea,
@@ -313,19 +401,67 @@ class _AreaEditorState extends State<AreaEditor> {
         children: [
           TextField(controller: _name, decoration: InputDecoration(labelText: t.admAreaName)),
           const SizedBox(height: 12),
-          Text(_corner == null ? t.admAreaTapFirst : t.admAreaTapSecond, style: theme.textTheme.bodySmall),
+          TextField(
+            controller: _place,
+            decoration: InputDecoration(
+              labelText: t.admGoToPlace,
+              prefixIcon: const Icon(Icons.search, size: 20),
+              isDense: true,
+            ),
+            onChanged: _searchChanged,
+            onSubmitted: (_) {
+              final p = _places;
+              if (p != null && p.isNotEmpty) _goTo(p.first);
+            },
+          ),
+          if (_places != null)
+            Card(
+              margin: const EdgeInsets.only(top: 4),
+              child: Column(children: [
+                if (_places!.isEmpty)
+                  ListTile(dense: true, title: Text(t.admNoPlaces)),
+                for (final p in _places!)
+                  ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.place_outlined, size: 20),
+                    title: Text(p.name),
+                    subtitle: p.context.isEmpty ? null : Text(p.context),
+                    onTap: () => _goTo(p),
+                  ),
+              ]),
+            ),
+          const SizedBox(height: 12),
+          Text(_corner == null ? t.admAreaTapFirst : t.admAreaTapSecond, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             // Out of the semantics tree: with it on (screen readers, some browsers), Flutter web
-            // turns a click into a semantic tap at the map's centre. The typed edges are the
-            // accessible way to set an area.
-            child: SizedBox(height: 320, child: ExcludeSemantics(child: _map(context))),
+            // turns a click into a semantic tap at the map's centre. The typed coordinates are
+            // the accessible way to set an area.
+            child: SizedBox(height: 400, child: ExcludeSemantics(child: _mapView(context))),
           ),
-          const SizedBox(height: 12),
-          Row(children: [_number(_n, t.admNorth), const SizedBox(width: 8), _number(_s, t.admSouth)]),
           const SizedBox(height: 8),
-          Row(children: [_number(_w, t.admWest), const SizedBox(width: 8), _number(_e, t.admEast)]),
+          if (bounds != null && _sizeText(t, bounds) != null)
+            Text(_sizeText(t, bounds)!, style: theme.textTheme.bodySmall),
+          Wrap(spacing: 4, children: [
+            if (_picked != null)
+              TextButton.icon(
+                onPressed: _useOutline,
+                icon: const Icon(Icons.crop_free, size: 18),
+                label: Text(t.admUseOutline(_picked!.name)),
+              ),
+            TextButton.icon(
+              onPressed: () => setState(() => _typing = !_typing),
+              icon: Icon(_typing ? Icons.expand_less : Icons.edit_outlined, size: 18),
+              label: Text(_typing ? t.admHideEdges : t.admTypeEdges),
+            ),
+          ]),
+          if (_typing) ...[
+            const SizedBox(height: 4),
+            Row(children: [_number(_n, t.admNorth), const SizedBox(width: 8), _number(_s, t.admSouth)]),
+            const SizedBox(height: 8),
+            Row(children: [_number(_w, t.admWest), const SizedBox(width: 8), _number(_e, t.admEast)]),
+          ],
           const SizedBox(height: 12),
           if (problem != null && _bounds != null) FormMessage(problem),
           if (est != null) ...[
