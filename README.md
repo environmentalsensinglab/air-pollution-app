@@ -149,7 +149,9 @@ Prefer separate hosting (e.g. the web app on a static host and a managed databas
 
 ## Taking it to production (lab handover)
 
-[LAB_PRODUCTION_GUIDE.md](LAB_PRODUCTION_GUIDE.md) lists every account and membership the lab needs, who creates it, what it costs, how to set up the server and backups, how to ship and roll back releases, how to run it day to day, and how to publish the phone apps.
+**Start with [GO_LIVE_GUIDE.md](GO_LIVE_GUIDE.md)**: the steps to production in order (lab account, GitHub organisation, domain, server, first admin, backups), each with who does it and how you know it is done, and where every secret is kept. What the supervisor buys, step by step: [SUPERVISOR_PURCHASES.md](SUPERVISOR_PURCHASES.md).
+
+[LAB_PRODUCTION_GUIDE.md](LAB_PRODUCTION_GUIDE.md) is the detailed reference: it lists every account and membership the lab needs, who creates it, what it costs, how to set up the server and backups, how to ship and roll back releases, how to run it day to day, and how to publish the phone apps.
 
 ## Android / iOS
 

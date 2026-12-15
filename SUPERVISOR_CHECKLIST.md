@@ -2,6 +2,8 @@
 
 Only decisions, payments and information that the **supervisor or lab head** provides. Everything the **university** must provide (server, database, email, backups, security answers, D-U-N-S) is in `EMAIL_TO_UNIVERSITY.md`.
 
+**How to buy each item, step by step:** `SUPERVISOR_PURCHASES.md`. **The whole path to production:** `GO_LIVE_GUIDE.md`.
+
 ## Needed now
 
 | # | What | Why |
@@ -59,6 +61,8 @@ Only decisions, payments and information that the **supervisor or lab head** pro
 # מה אנחנו צריכים מהמנחה / ראש המעבדה
 
 רק החלטות, תשלומים ומידע ש**המנחה או ראש המעבדה** מספקים. כל מה ש**האוניברסיטה** צריכה לספק (שרת, מסד נתונים, דואר, גיבויים, תשובות אבטחה, D-U-N-S) נמצא ב-`EMAIL_TO_UNIVERSITY.md`.
+
+**איך לקנות כל פריט, צעד אחר צעד:** `SUPERVISOR_PURCHASES.md`. **כל הדרך לייצור:** `GO_LIVE_GUIDE.md`.
 
 ## נדרש עכשיו
 
