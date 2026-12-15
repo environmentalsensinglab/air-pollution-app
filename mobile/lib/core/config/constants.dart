@@ -36,14 +36,12 @@ class AppConstants {
 
   // Map Tiles (MapTiler — replaces the raw OpenStreetMap tile server, which
   // is free but explicitly against OSM's usage policy for production apps).
-  // Free tier: 100k tile loads/month, no credit card. Restrict this key to
-  // your dev/prod domains in the MapTiler dashboard ("Allowed URLs").
-  // Overridable per build with --dart-define=MAPTILER_KEY=... (e.g. a separate
-  // production key restricted to the production domain/app IDs).
-  static const String mapTilerApiKey = String.fromEnvironment(
-    'MAPTILER_KEY',
-    defaultValue: 'gEOINM5slsZEAU1Zgqz0',
-  );
+  // The key comes from the build, never from the code (the repository is
+  // public): --dart-define=MAPTILER_KEY=... or, for development, the
+  // git-ignored mobile/dart_defines.json (see README). Every visitor's browser
+  // sees this key, so restrict it to your domains in the MapTiler dashboard
+  // ("Allowed HTTP origins"). Without it the map background stays blank.
+  static const String mapTilerApiKey = String.fromEnvironment('MAPTILER_KEY');
   static const String mapTilerStreetsUrl =
       'https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=$mapTilerApiKey';
   // Dark map style, used when the app is in dark mode.

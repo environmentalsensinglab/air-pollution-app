@@ -2,7 +2,7 @@
 # beat, Postgres, Redis — everything on one server and one domain.
 #
 #   cp .env.prod.example .env.prod   # fill in every value
-#   (cd mobile && flutter build web --release --dart-define=API_BASE_URL=https://<your domain>)
+#   (cd mobile && flutter build web --release --dart-define=API_BASE_URL=https://<your domain> --dart-define=MAPTILER_KEY=<web map key>)
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 #
 # Caddy serves the web app and proxies /api to the API, and obtains HTTPS
