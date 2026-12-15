@@ -15,7 +15,12 @@
 		# revalidate (cheap 304s) so a new deploy is picked up immediately.
 		header Cache-Control "no-cache"
 		try_files {path} /index.html
-		file_server
+		# Serves main.dart.js.br and the like when deploy/precompress.sh made
+		# them (about a quarter smaller than compressing on the fly); otherwise
+		# "encode" above compresses as before.
+		file_server {
+			precompressed br gzip
+		}
 	}
 
 	header {

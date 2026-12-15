@@ -143,7 +143,7 @@ class CacheKeys:
     # Sensor list for map
     # Bump the version whenever the shape of the list changes, so a deploy never
     # serves a copy cached by the previous version.
-    SENSORS_LIST = "sensors:list:v2"
+    SENSORS_LIST = "sensors:list:v3"  # v3: stored as the encoded JSON text
     
     # Latest reading per sensor (for map markers)
     @staticmethod

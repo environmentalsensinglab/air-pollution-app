@@ -90,7 +90,6 @@ from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.core.cache import cache, CacheKeys
 from app.core.database import AsyncSessionLocal, engine
 from app.core.purpleair_config import (
     API_REQUEST_TIMEOUT_SECONDS,
@@ -109,11 +108,10 @@ from app.core.purpleair_config import (
     get_aqi_algorithm,
 )
 from app.models.polling import PollingBox, PollRun, SystemHeartbeat
-from app.services import app_settings, purpleair_keys
+from app.services import app_settings, purpleair_keys, sensor_list
 from app.models.reading import Reading
 from app.models.sensor import Sensor
 from app.repositories.reading import ReadingRepository
-from app.repositories.sensor import SensorRepository
 from app.schemas.reading import ReadingCreate
 from app.services.aqi import AQIAlgorithm, apply_epa_correction, calculate_aqi, get_aqi_color
 from app.services.sensor_health import assess_sensor_health
@@ -264,10 +262,27 @@ class PurpleAirPoller:
         return result
 
     async def _store_members(self, members: list, result: dict) -> None:
+        """
+        Store one poll's sensors and readings in a single transaction: one
+        query loads every known sensor, new ones are registered, names and
+        positions are updated in place, and the readings go in one insert.
+        Then the public sensor list is rebuilt in the cache, so visitors get
+        the new values without a database query.
+        """
         async with AsyncSessionLocal() as session:
-            sensor_repo = SensorRepository(session)
             reading_repo = ReadingRepository(session)
             readings_to_insert = []
+
+            indexes = set()
+            for member in members:
+                try:
+                    indexes.add(int(member.get("sensor_index")))
+                except (TypeError, ValueError):
+                    pass
+            known = {}
+            if indexes:
+                rows = await session.execute(select(Sensor).where(Sensor.provider_sensor_id.in_(indexes)))
+                known = {s.provider_sensor_id: s for s in rows.scalars()}
 
             for member in members:
                 try:
@@ -277,7 +292,7 @@ class PurpleAirPoller:
                         result["failed"] += 1
                         continue
 
-                    sensor = await sensor_repo.get_by_provider_sensor_id(int(sensor_index))
+                    sensor = known.get(int(sensor_index))
                     if not sensor:
                         # Auto-register sensors first seen inside the box.
                         lat, lon = member.get("latitude"), member.get("longitude")
@@ -285,18 +300,21 @@ class PurpleAirPoller:
                             logger.warning(f"Sensor {sensor_index} has no lat/lon; skipping")
                             result["failed"] += 1
                             continue
-                        sensor = await sensor_repo.create({
-                            "provider": "PurpleAir",
-                            "provider_sensor_id": int(sensor_index),
-                            "name": member.get("name") or f"Sensor {sensor_index}",
-                            "lat": float(lat),
-                            "lon": float(lon),
-                            "is_active": True,
-                        })
+                        sensor = Sensor(
+                            provider="PurpleAir",
+                            provider_sensor_id=int(sensor_index),
+                            name=member.get("name") or f"Sensor {sensor_index}",
+                            lat=float(lat),
+                            lon=float(lon),
+                            is_active=True,
+                        )
+                        session.add(sensor)
+                        await session.flush()
+                        known[sensor.provider_sensor_id] = sensor
                         logger.info(f"Auto-registered new sensor {sensor_index} ({member.get('name')})")
 
-                    # Keep name/position/last seen current.
-                    await self._refresh_sensor_metadata(sensor_repo, sensor, member)
+                    # Keep name/position/last seen current (saved with the readings).
+                    self._refresh_sensor_metadata(sensor, member)
                     readings_to_insert.append(self._parse_purpleair_response(member, sensor.id))
                 except Exception as e:
                     logger.error(f"Error parsing member {member.get('sensor_index')}: {e}")
@@ -306,18 +324,18 @@ class PurpleAirPoller:
                         "error": str(e),
                     })
 
-            if readings_to_insert:
-                inserted = await reading_repo.create_bulk(readings_to_insert)
-                result["inserted"] = inserted
-                result["duplicates"] = len(readings_to_insert) - inserted
-                logger.info(
-                    f"Inserted {inserted} new readings "
-                    f"({len(readings_to_insert) - inserted} already stored)"
-                )
-                try:
-                    await cache.delete(CacheKeys.SENSORS_LIST)
-                except Exception as cache_err:
-                    logger.warning(f"Cache invalidation failed (non-fatal): {cache_err}")
+            if not readings_to_insert:
+                await session.commit()
+                return
+            # create_bulk commits, which also saves the sensor changes above.
+            inserted = await reading_repo.create_bulk(readings_to_insert)
+            result["inserted"] = inserted
+            result["duplicates"] = len(readings_to_insert) - inserted
+            logger.info(
+                f"Inserted {inserted} new readings "
+                f"({len(readings_to_insert) - inserted} already stored)"
+            )
+            await sensor_list.refresh(session)
 
     async def _record_box_outcome(self, box, started, finished, status, error, result) -> None:
         try:
@@ -847,24 +865,22 @@ class PurpleAirPoller:
             logger.warning(f"AQI calculation failed for PM2.5={aqi_input}: {e}")
             return None, None, None, pm2_5_corrected
 
-    async def _refresh_sensor_metadata(self, sensor_repo, sensor, member: dict) -> None:
-        """Update a sensor's name/position when PurpleAir reports a change."""
-        changes = {}
+    def _refresh_sensor_metadata(self, sensor: Sensor, member: dict) -> None:
+        """Update a sensor's name/position/last seen when PurpleAir reports a
+        change. Only sets attributes; the caller's commit saves them."""
         name = member.get("name")
         lat, lon = member.get("latitude"), member.get("longitude")
         if name and name != sensor.name:
-            changes["name"] = name
+            sensor.name = name
         if lat is not None and lon is not None and (
             abs(float(lat) - sensor.lat) > 1e-6 or abs(float(lon) - sensor.lon) > 1e-6
         ):
-            changes["lat"], changes["lon"] = float(lat), float(lon)
+            sensor.lat, sensor.lon = float(lat), float(lon)
         last_seen = member.get("last_seen")
         if last_seen:
             seen_at = datetime.fromtimestamp(last_seen, tz=timezone.utc)
             if sensor.last_seen_at is None or seen_at > sensor.last_seen_at:
-                changes["last_seen_at"] = seen_at
-        if changes:
-            await sensor_repo.update(sensor.id, changes)
+                sensor.last_seen_at = seen_at
 
     def _combined_or_avg(
         self, combined: Optional[float],

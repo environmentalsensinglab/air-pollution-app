@@ -1,10 +1,11 @@
 from typing import List, Annotated
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.dependencies import get_sensor_repository
 from app.repositories.sensor import SensorRepository
 from app.schemas.sensor import SensorRead
-from app.core.cache import get_or_set, CacheKeys
+from app.core.http_cache import json_response
+from app.services import sensor_list
 
 router = APIRouter()
 
@@ -22,6 +23,7 @@ async def get_all_sensors(
 
 @router.get("/with-readings", response_model=List[dict])
 async def get_all_sensors_with_readings(
+    request: Request,
     repo: Annotated[SensorRepository, Depends(get_sensor_repository)]
 ):
     """
@@ -32,13 +34,11 @@ async def get_all_sensors_with_readings(
     **Returns:** List of sensors with latest_reading field containing current PM2.5 and AQI.
 
     **Performance:** Optimized for mobile - single request gets all data needed for display.
-    Backed by a read-through Redis cache (invalidated right after each PurpleAir
-    poll cycle) so repeated requests between polls hit Redis instead of the DB.
+    The encoded list is kept in Redis and rebuilt by the poller after each
+    poll, so requests between polls don't touch the database. It carries an
+    ETag: a client that already has this version gets 304 with no body.
     """
-    return await get_or_set(
-        CacheKeys.SENSORS_LIST,
-        lambda: repo.get_all_with_latest_readings(),
-    )
+    return json_response(request, await sensor_list.body(repo))
 
 
 @router.get("/{sensor_id}", response_model=SensorRead)

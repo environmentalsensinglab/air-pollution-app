@@ -20,7 +20,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import mailer
-from app.core.cache import CacheKeys, cache
+from app.core.cache import cache
 from app.core.config import settings
 from app.core.database import get_session
 from app.core.purpleair_config import SELECTED_FIELDS
@@ -32,7 +32,7 @@ from app.models.purpleair_key import PurpleAirKey
 from app.models.reading import Reading
 from app.models.sensor import Sensor
 from app.models.user import AuditLog, OneTimeCode, User
-from app.services import accounts, app_settings, purpleair_keys
+from app.services import accounts, app_settings, purpleair_keys, sensor_list
 from app.services.accounts import AccountError
 from app.services.purpleair_keys import PurpleAirKeyError
 
@@ -409,6 +409,7 @@ async def add_area(body: NewArea, admin: Admin, db: Db):
                          details={"name": box.name, "active": box.is_active}, commit=False)
     await db.commit()
     await db.refresh(box)
+    await sensor_list.invalidate()  # which sensors are public depends on the areas
     return await _area_row(db, box)
 
 
@@ -442,6 +443,7 @@ async def change_area(area_id: UUID, body: AreaChange, admin: Admin, db: Db):
                              details=changed, commit=False)
         await db.commit()
         await db.refresh(box)
+        await sensor_list.invalidate()
     return await _area_row(db, box)
 
 
@@ -453,6 +455,7 @@ async def delete_area(area_id: UUID, admin: Admin, db: Db):
                          details={"name": box.name}, commit=False)
     await db.delete(box)
     await db.commit()
+    await sensor_list.invalidate()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -500,10 +503,7 @@ async def change_sensor(sensor_index: int, body: SensorChange, admin: Admin, db:
                              target_id=sensor_index, details=changed, commit=False)
         await db.commit()
         await db.refresh(sensor)
-        try:
-            await cache.delete(CacheKeys.SENSORS_LIST)  # the public map shows it at once
-        except Exception as e:
-            logger.warning(f"Cache invalidation failed (non-fatal): {e}")
+        await sensor_list.invalidate()  # the public map shows it at once
     return _sensor_row(sensor, None)
 
 

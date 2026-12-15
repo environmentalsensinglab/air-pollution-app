@@ -159,7 +159,7 @@ Requirements: a Linux server with Docker, a domain whose DNS points at it, ports
 
 ```bash
 cp .env.prod.example .env.prod        # fill in every value (SITE_ADDRESS = your domain); never commit it
-cd mobile && flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=https://your-domain.com --dart-define=MAPTILER_KEY=<web map key> && cd ..
+deploy/build-web.sh --dart-define=API_BASE_URL=https://your-domain.com --dart-define=MAPTILER_KEY=<web map key>   # builds into mobile/build/web and compresses it
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 

@@ -43,7 +43,11 @@ class Reading(Base):
     # One row per (sensor, PurpleAir last_seen). The unique index also serves
     # the main query "readings for sensor X between time A and B".
     __table_args__ = (
-        Index('uq_readings_sensor_timestamp', 'sensor_id', 'timestamp', unique=True),
+        # Also carries the averaged columns, so graphs read the index alone
+        # (migration b8c9d0e1f2a3).
+        Index('uq_readings_sensor_timestamp', 'sensor_id', 'timestamp', unique=True,
+              postgresql_include=['pm2.5', 'pm10.0', 'pm1.0', 'temperature_est_c',
+                                  'humidity_est', 'pressure', 'health_status']),
         # Time-range scans across all sensors (aggregates, exports, retention).
         Index('ix_readings_timestamp', 'timestamp'),
     )
