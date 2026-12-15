@@ -75,5 +75,7 @@ void main() {
   test('the bundled typeface is the one the theme uses', () {
     expect(buildTheme(Brightness.light).textTheme.bodyMedium?.fontFamily, kFontFamily);
     expect(kFontFamily, 'Rubik');
+    // The bundled fallbacks keep the web app from fetching fonts from Google.
+    expect(buildTheme(Brightness.light).textTheme.bodyMedium?.fontFamilyFallback, kFontFamilyFallback);
   });
 }

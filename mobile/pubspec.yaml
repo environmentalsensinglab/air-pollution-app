@@ -94,6 +94,7 @@ flutter:
   # License text of the bundled font, listed on the Licenses page.
   assets:
     - assets/fonts/rubik/OFL.txt
+    - assets/fonts/noto/OFL.txt
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
@@ -110,6 +111,26 @@ flutter:
           weight: 500
         - asset: assets/fonts/rubik/Rubik-Bold.ttf
           weight: 700
+    # On the web, Flutter's engine downloads a font called "Roboto" from
+    # fonts.gstatic.com (Google) at start-up unless the app ships one, to use
+    # as its last-resort font. Rubik under that name keeps every visit off
+    # Google's servers; it is the same file, so nothing extra is downloaded.
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/rubik/Rubik-Regular.ttf
+    # The few characters the app uses that Rubik lacks: the invisible
+    # direction marks around numbers in Hebrew, the arrows of the activity log
+    # and the legend dot. Without them the web engine fetches Noto fonts from
+    # Google. Each is a 2 KB cut of a Noto font (SIL OFL, assets/fonts/noto).
+    - family: NotoSansMarks
+      fonts:
+        - asset: assets/fonts/noto/NotoSans-Marks.ttf
+    - family: NotoSansMathArrows
+      fonts:
+        - asset: assets/fonts/noto/NotoSansMath-Arrows.ttf
+    - family: NotoSansSymbols2Shapes
+      fonts:
+        - asset: assets/fonts/noto/NotoSansSymbols2-Shapes.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

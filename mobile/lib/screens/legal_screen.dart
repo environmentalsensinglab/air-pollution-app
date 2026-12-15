@@ -190,12 +190,16 @@ class LicensesScreen extends StatelessWidget {
   }
 }
 
-/// Registers the font license so it appears in the open source license list.
+/// Registers the font licenses so they appear in the open source license list.
 Future<void> registerBundledLicenses(Future<String> Function(String) load) async {
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(
       ['Rubik'],
       await load('assets/fonts/rubik/OFL.txt'),
+    );
+    yield LicenseEntryWithLineBreaks(
+      ['Noto Sans', 'Noto Sans Math', 'Noto Sans Symbols 2'],
+      await load('assets/fonts/noto/OFL.txt'),
     );
   });
 }

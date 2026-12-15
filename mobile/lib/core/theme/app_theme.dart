@@ -60,6 +60,14 @@ class Palette {
 /// the app icon) and its typeface (Rubik, bundled, with Latin and Hebrew).
 const String kFontFamily = 'Rubik';
 
+/// Bundled fonts for the few characters Rubik lacks (see pubspec.yaml), so
+/// the web engine never fetches a fallback font from Google.
+const List<String> kFontFamilyFallback = [
+  'NotoSansMarks',
+  'NotoSansMathArrows',
+  'NotoSansSymbols2Shapes',
+];
+
 const Palette lightPalette = Palette(
   background: Color(0xFFF5F2EA),
   surface: Color(0xFFFBF9F4),
@@ -138,6 +146,7 @@ ThemeData buildTheme(Brightness brightness) {
     brightness: brightness,
     colorScheme: scheme,
     fontFamily: kFontFamily,
+    fontFamilyFallback: kFontFamilyFallback,
     // Material draws ink splashes and hover tints; keep them quiet.
     splashFactory: InkRipple.splashFactory,
     visualDensity: VisualDensity.standard,

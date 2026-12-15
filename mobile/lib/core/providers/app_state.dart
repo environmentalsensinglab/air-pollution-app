@@ -48,10 +48,17 @@ class LocaleProvider extends ChangeNotifier {
 // ============================================================================
 
 class SensorProvider extends ChangeNotifier {
-  final ApiClient _apiClient = ApiClient();
+  SensorProvider({ApiClient? apiClient}) : _apiClient = apiClient ?? ApiClient();
+
+  final ApiClient _apiClient;
 
   List<Sensor> _sensors = [];
   List<PollingBox>? _boxes;
+  DateTime? _boxesFetchedAt;
+
+  /// The areas change only when an admin edits them, so they are asked for
+  /// on the first load and then at most this often (not with every refresh).
+  static const boxesMaxAge = Duration(minutes: 30);
   bool _isLoading = false;
   String? _error;
   DateTime? _lastUpdated;
@@ -87,9 +94,13 @@ class SensorProvider extends ChangeNotifier {
     try {
       _sensors = await _apiClient.fetchLatestReadings();
       // Boxes change rarely; a failure here must not hide fresh readings.
-      try {
-        _boxes = await _apiClient.fetchBoxes();
-      } catch (_) {}
+      final fetchedAt = _boxesFetchedAt;
+      if (fetchedAt == null || DateTime.now().difference(fetchedAt) > boxesMaxAge) {
+        try {
+          _boxes = await _apiClient.fetchBoxes();
+          _boxesFetchedAt = DateTime.now();
+        } catch (_) {}
+      }
       _lastUpdated = DateTime.now();
       _error = null;
     } catch (e) {
