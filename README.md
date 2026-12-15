@@ -36,7 +36,11 @@ docker compose up -d                   # Postgres + Redis
 cd backend
 alembic upgrade head                   # create/upgrade the schema
 python create_admin.py --email you@example.org   # first admin account
+cd ../mobile
+cp dart_defines.example.json dart_defines.json   # then paste your MapTiler key into it
 ```
+
+`mobile/dart_defines.json` holds the app's build-time settings (the MapTiler key, and the API address if it isn't `127.0.0.1:8000`). Git ignores it, so your key stays on your computer; the code has no key of its own. Without it the map's background stays blank.
 
 `create_admin.py` asks for a password (at least 10 characters). Run it again with another address to add or promote an admin, or with `--reset-password` to set a new password for an existing account. Log in from the app: About → Account (near the end of the page) → Staff and researcher login. Other people are invited by an admin (`POST /api/v1/admin/users/invite` until the admin screens arrive in 7c): with `EMAIL_BACKEND=console` (the default) the invitation and password-reset emails, links included, are printed in terminal 1 instead of being sent. Open the link in the browser where the app runs on port 8080 (`PUBLIC_APP_URL`).
 
@@ -55,7 +59,7 @@ alembic upgrade head
 | 1 | `backend` | `python run_app.py` — API on http://127.0.0.1:8000 (docs at `/docs`) |
 | 2 | `backend` | `celery -A app.workers.celery_app worker --loglevel=info --pool=solo` |
 | 3 | `backend` | `celery -A app.workers.celery_app beat --loglevel=info` |
-| 4 | `mobile` | `flutter run -d chrome --web-port 8080` |
+| 4 | `mobile` | `flutter run -d chrome --web-port 8080 --dart-define-from-file=dart_defines.json` |
 
 (`docker compose up -d` from the repo root must be running first. Keep `--pool=solo` on macOS too: it avoids a known crash of forked worker processes there, and production runs one worker anyway. `--web-port 8080` keeps the app's origin inside the default `CORS_ORIGINS`; on another port the browser blocks the API calls.)
 
@@ -67,15 +71,33 @@ Beat wakes every minute and polls each active area ("polling box") when it is du
 celery -A app.workers.celery_app call app.workers.celery_app.poll_purpleair
 ```
 
-### Running the app on a phone
+### Seeing the app on a phone
 
-A phone can't reach `localhost` (that's the phone itself). Use your computer's LAN IP:
+Most people will use the website on their phones and add it to the home screen, so check phone sizes often. Three ways, from quickest to most real:
 
-```bash
-flutter run --dart-define=API_BASE_URL=http://192.168.1.20:8000
-```
+**1. Phone sizes in Chrome on your computer (a quick look).** Open the app, press `F12` (Mac: `Cmd+Option+I`), then the phone-and-tablet icon (`Ctrl+Shift+M`, Mac: `Cmd+Shift+M`). Choose a phone at the top: try a small one (iPhone SE, 375 wide), a big one (iPhone 14 Pro Max, Pixel 7), both languages and dark mode. It shows the layout, but not the real fonts, the notch, the on-screen keyboard or touch.
 
-Debug builds allow plain `http://` on the local network; release builds require `https://`. iOS builds need a Mac with Xcode.
+**2. Your own phone on the same Wi-Fi (the real look).**
+
+1. Find the computer's address on the network: Mac `ipconfig getifaddr en0`; Windows `ipconfig` (the "IPv4 Address" line). Say it is `192.168.1.20`.
+2. In `backend/.env`, add `"http://192.168.1.20:8080"` to the `CORS_ORIGINS` list, then restart terminal 1.
+3. In `mobile`, copy `dart_defines.json` to `dart_defines.phone.json` (also ignored by git) and set `"API_BASE_URL": "http://192.168.1.20:8000"` in the copy.
+4. In terminal 4 run, instead of the usual command:
+
+   ```bash
+   flutter run -d web-server --web-hostname 0.0.0.0 --web-port 8080 --dart-define-from-file=dart_defines.phone.json
+   ```
+
+   If the computer asks whether to allow incoming connections, allow them (Windows: on private networks only).
+5. On the phone, open `http://192.168.1.20:8080`. After a code change, press `r` in terminal 4 and reload the page on the phone.
+
+If the map background is blank on the phone, your MapTiler key is limited to certain addresses: add `http://192.168.1.20:8080` in the MapTiler dashboard too. Your address can change when the router restarts; repeat steps 1 to 3 if the phone stops connecting.
+
+You can add this page to the home screen to see the icon and name, but phones fully install a website as an app (its own window, no address bar) only over `https://`. Check that part on the real server during the pilot, or with option 3.
+
+**3. The installed app, before there is a server (Android with a USB cable).** On the phone turn on Developer options and USB debugging, connect it, and open `chrome://inspect/#devices` in Chrome on the computer. Under "Port forwarding" add `8080` → `localhost:8080` and `8000` → `localhost:8000`, and tick "Enable port forwarding". With the usual four terminals running, open `http://localhost:8080` in Chrome on the phone: the phone treats `localhost` as secure, so "Install app" works as it will on the real site. Keep the computer's Chrome inspect tab open while testing.
+
+**The native app (not the website):** `flutter run --dart-define-from-file=dart_defines.phone.json` with the phone connected by cable. Debug builds allow plain `http://` on the local network; release builds require `https://`. iOS builds need a Mac with Xcode.
 
 ### Researcher data
 
@@ -137,7 +159,7 @@ Requirements: a Linux server with Docker, a domain whose DNS points at it, ports
 
 ```bash
 cp .env.prod.example .env.prod        # fill in every value (SITE_ADDRESS = your domain); never commit it
-cd mobile && flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=https://your-domain.com && cd ..
+cd mobile && flutter build web --release --no-web-resources-cdn --dart-define=API_BASE_URL=https://your-domain.com --dart-define=MAPTILER_KEY=<web map key> && cd ..
 docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 

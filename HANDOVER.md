@@ -95,6 +95,7 @@ Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table,
 ## 6. Open items on the owner's side
 
 - Delete the three old PurpleAir keys on develop.purpleair.com (they start `F81C`, `FBAC` and `9BC1`; they stay readable in git history). Put the new key in every `backend/.env` (Mac and Windows).
+- The repository will be **public** (owner's decision). Before it is made public: the three PurpleAir keys above must be deleted, and the MapTiler key that was in `constants.dart` until `public-repo-safety` must be replaced by a new one (it stays readable in git history). The new key goes into each computer's git-ignored `mobile/dart_defines.json`. CI's `secrets` job (gitleaks) now fails on any new key in a commit or tracked file.
 - Restrict the MapTiler keys to allowed origins in the MapTiler dashboard, where the plan allows it.
 - Create the lab account (2-Step Verification, an App Password for SMTP, recovery codes with the supervisor).
 - Supervisor: buy the domain, approve the budget, send the university email, provide the admin email and researcher list, export policy, lab legal details.

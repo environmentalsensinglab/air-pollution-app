@@ -1,0 +1,14 @@
+# Secret scanning (CI job "secrets"). Uses gitleaks' standard rules, minus
+# placeholders that only look like keys.
+title = "air-pollution-app"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholders in docs and examples"
+regexes = [
+  '''^YOUR_[A-Z_]+$''',
+  '''^eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9\.\.\.$''',
+  '''^remaining_points\b''',
+]
