@@ -371,7 +371,7 @@ sudo apt update && sudo apt -y upgrade
 4. Turn on the firewall (allow only SSH, web):
 
 ```bash
-sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw --force enable
+sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo ufw allow 443/udp && sudo ufw --force enable   # 443/udp: HTTP/3
 ```
 
 5. Turn on automatic security updates:
@@ -423,19 +423,18 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 The web app is built from the Flutter code with the production address baked in. Until deploy automation exists (section 8.4) build it on your computer and copy it to the server:
 
 ```bash
-cd mobile
-flutter build web --release --no-web-resources-cdn \
+deploy/build-web.sh \
   --dart-define=API_BASE_URL=https://<domain> --dart-define=MAPTILER_KEY=<web map key> \
   --dart-define=ORG_NAME="<organization>" --dart-define=CONTACT_EMAIL=<email> --dart-define=POSTAL_ADDRESS="<address>" \
   --dart-define=ACCESSIBILITY_COORDINATOR="<name>" --dart-define=ACCESSIBILITY_EMAIL=<email> --dart-define=LEGAL_VENUE="<city>"
 ```
 
-`--no-web-resources-cdn` makes the app serve its own rendering engine instead of loading it from Google's servers (no third-party request, and the privacy policy depends on it). The `ORG_NAME` and following settings are printed on the privacy policy, terms and accessibility pages, so fill them in before the public launch.
+`deploy/build-web.sh` (from the repository root; on Windows run it in Git Bash) empties `mobile/build/web`, runs `flutter build web --release --no-web-resources-cdn` with these settings, and then writes compressed `.br` and `.gz` copies of the files, which Caddy serves to browsers that accept them. That makes the first visit about a quarter smaller. Install `brotli` for the `.br` copies (`brew install brotli`; on Ubuntu `sudo apt install brotli`); without it only `.gz` copies are made. `--no-web-resources-cdn` makes the app serve its own rendering engine instead of loading it from Google's servers (no third-party request, and the privacy policy depends on it). The `ORG_NAME` and following settings are printed on the privacy policy, terms and accessibility pages, so fill them in before the public launch.
 
 Copy the result to the server (from your computer):
 
 ```bash
-rsync -av --delete build/web/ <user>@<server>:/opt/air/mobile/build/web/
+rsync -av --delete mobile/build/web/ <user>@<server>:/opt/air/mobile/build/web/
 ```
 
 Start the stack on the server:
@@ -544,11 +543,11 @@ The same procedure moves the data between servers or into a managed database lat
 On your computer (web app build) and then the server:
 
 ```bash
-cd mobile && flutter build web --release --no-web-resources-cdn \
+deploy/build-web.sh \
   --dart-define=API_BASE_URL=https://<domain> --dart-define=MAPTILER_KEY=<web map key> \
   --dart-define=ORG_NAME="<organization>" --dart-define=CONTACT_EMAIL=<email> --dart-define=POSTAL_ADDRESS="<address>" \
   --dart-define=ACCESSIBILITY_COORDINATOR="<name>" --dart-define=ACCESSIBILITY_EMAIL=<email> --dart-define=LEGAL_VENUE="<city>"
-rsync -av --delete build/web/ <user>@<server>:/opt/air/mobile/build/web/
+rsync -av --delete mobile/build/web/ <user>@<server>:/opt/air/mobile/build/web/
 ```
 
 ```bash

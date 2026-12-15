@@ -223,7 +223,7 @@ These are the roadmap steps still open in `HANDOVER.md`. Each is a branch and a 
    Write the server's **IPv4** and **IPv6** addresses in the vault.
 2. **Prepare the machine.** The setup script from step 7.4 will do this; until it exists, follow `LAB_PRODUCTION_GUIDE.md` section 6.1:
    - updates, and automatic security updates;
-   - a firewall that allows only ports 22, 80 and 443;
+   - a firewall that allows only ports 22, 80 and 443 (443 for both TCP and UDP; UDP carries HTTP/3);
    - a normal user, with root login and password login switched off;
    - Docker with the Compose plugin.
 3. **Point the domain at the server.** In the registrar's account, open the domain's **DNS** settings:

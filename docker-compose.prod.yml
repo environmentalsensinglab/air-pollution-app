@@ -2,7 +2,7 @@
 # beat, Postgres, Redis — everything on one server and one domain.
 #
 #   cp .env.prod.example .env.prod   # fill in every value
-#   (cd mobile && flutter build web --release --dart-define=API_BASE_URL=https://<your domain> --dart-define=MAPTILER_KEY=<web map key>)
+#   deploy/build-web.sh --dart-define=API_BASE_URL=https://<your domain> --dart-define=MAPTILER_KEY=<web map key>
 #   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 #
 # Caddy serves the web app and proxies /api to the API, and obtains HTTPS
@@ -39,6 +39,26 @@ services:
     image: postgres:15
     restart: unless-stopped
     logging: *logging
+    # Sized for the 4 GB server, which the API, worker, Redis and Caddy share.
+    # The defaults suit a much smaller machine: 4 MB of sort memory made a
+    # year's graph spill to disk. Docker's 64 MB /dev/shm is too small for
+    # PostgreSQL's parallel work (a VACUUM failed with "No space left on
+    # device" on a year of data), hence shm_size.
+    shm_size: 256mb
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env.prod}
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env.prod}
@@ -54,7 +74,11 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     logging: *logging
-    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.prod}"]
+    # Capped at 256 MB. When full, Redis drops only keys that expire anyway
+    # (cached lists, search answers, rate-limit counters), never the worker's
+    # task queue, which has no expiry.
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.prod}",
+              "--maxmemory", "256mb", "--maxmemory-policy", "volatile-lru"]
     volumes:
       - redis_data:/data
     healthcheck:
@@ -71,6 +95,7 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"  # HTTP/3, which Caddy offers by itself: faster on phone networks
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env.prod}
     volumes:
