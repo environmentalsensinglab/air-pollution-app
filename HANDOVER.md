@@ -17,7 +17,7 @@ Key numbers: about 18 sensors today (designed for 35 to 50); about 720 bytes per
 
 Stack: FastAPI, async SQLAlchemy and asyncpg, Alembic (current head `a7b8c9d0e1f2`), Postgres 15, Redis, Celery with RedBeat, Caddy (automatic HTTPS), Docker Compose (`docker-compose.prod.yml`), GitHub Actions CI (`backend` and `mobile` jobs). Flutter 3.38, Provider, flutter_map, fl_chart. Place search uses MapTiler.
 
-Guides in this repo: `README.md` (run and test), `GO_LIVE_GUIDE.md` (the steps to production, in order), `LAB_PRODUCTION_GUIDE.md` (the detailed reference: accounts, hosting, backups, costs, handover to the lab), `MOBILE_PUBLISHING.md` (app stores), `EMAIL_TO_UNIVERSITY.md` and `SUPERVISOR_CHECKLIST.md` (what we need from the university and from the supervisor).
+Guides in this repo: `README.md` (run and test), `GO_LIVE_GUIDE.md` (the steps to production, in order, and where every secret is kept), `SUPERVISOR_PURCHASES.md` (what the supervisor buys and how), `LAB_PRODUCTION_GUIDE.md` (the detailed reference: accounts, hosting, backups, costs, handover to the lab), `MOBILE_PUBLISHING.md` (app stores), `EMAIL_TO_UNIVERSITY.md` and `SUPERVISOR_CHECKLIST.md` (what we need from the university and from the supervisor).
 
 ## 2. Working method
 
