@@ -1,5 +1,6 @@
 // Home Screen - Main navigation with tabs for Map, Sensors, Table, Graphs,
-// Research (logged-in researchers and administrators only) and About
+// Research (logged-in researchers and administrators), Admin (administrators)
+// and About
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +14,7 @@ import 'package:mobile/screens/table_screen.dart';
 import 'package:mobile/screens/graphs_screen.dart';
 import 'package:mobile/screens/about_screen.dart';
 import 'package:mobile/screens/research_screen.dart';
+import 'package:mobile/screens/admin/admin_home_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -56,10 +58,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    final research = context.select<AuthProvider, bool>((a) {
-      final role = a.isLoggedIn ? a.account?.role : null;
-      return role == 'researcher' || role == 'admin';
-    });
+    final role = context.select<AuthProvider, String?>((a) => a.isLoggedIn ? a.account?.role : null);
+    final research = role == 'researcher' || role == 'admin';
+    final admin = role == 'admin';
     final tabs = <(Widget, BottomNavigationBarItem)>[
       (const MapScreen(), BottomNavigationBarItem(icon: const Icon(Icons.map), label: t.navMap)),
       (const SensorListScreen(),
@@ -71,6 +72,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (research)
         (const ResearchScreen(),
             BottomNavigationBarItem(icon: const Icon(Icons.science_outlined), label: t.navResearch)),
+      if (admin)
+        (const AdminHomeScreen(),
+            BottomNavigationBarItem(icon: const Icon(Icons.admin_panel_settings_outlined), label: t.navAdmin)),
       (const AboutScreen(), BottomNavigationBarItem(icon: const Icon(Icons.info), label: t.navAbout)),
     ];
     // After logging out on the Research tab, land on About (now one to the left).

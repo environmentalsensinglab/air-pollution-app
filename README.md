@@ -97,7 +97,7 @@ The script asks for the researcher's login, downloads everything our database ho
 
 ### Administration
 
-Admins manage the lab's setup through `/api/v1/admin/...` (the app screens come in the next PR):
+Admins manage the lab's setup in the app's **Admin** tab (shown to admins only), which uses `/api/v1/admin/...`:
 
 | Endpoint | What it does |
 |---|---|

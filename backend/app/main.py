@@ -62,7 +62,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,  # From .env or config.py defaults
     allow_credentials=settings.cors_allow_credentials,
-    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
     expose_headers=["Retry-After"],
 )
