@@ -150,10 +150,16 @@ async def test_maintenance_purges_only_old_account_rows(db):
 def test_accounts_migration_downgrades_and_upgrades_again(migrated_database):
     alembic("downgrade", "e5f6a7b8c9d0")
     alembic("upgrade", "head")
-    assert "a7b8c9d0e1f2" in alembic("current").stdout
+    assert "(head)" in alembic("current").stdout
 
 
 def test_purpleair_keys_migration_downgrades_and_upgrades_again(migrated_database):
     alembic("downgrade", "f6a7b8c9d0e1")
     alembic("upgrade", "head")
-    assert "a7b8c9d0e1f2" in alembic("current").stdout
+    assert "(head)" in alembic("current").stdout
+
+
+def test_covering_index_migration_downgrades_and_upgrades_again(migrated_database):
+    alembic("downgrade", "a7b8c9d0e1f2")
+    alembic("upgrade", "head")
+    assert "b8c9d0e1f2a3 (head)" in alembic("current").stdout

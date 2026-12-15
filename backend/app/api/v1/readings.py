@@ -2,11 +2,12 @@ from typing import List, Annotated, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from uuid import UUID
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_session
+from app.core.http_cache import encode
 from app.dependencies import get_reading_repository, get_visible_sensor_ids
 from app.models.polling import PollingBox
 from app.models.sensor import Sensor
@@ -132,11 +133,13 @@ async def get_aggregated_readings(
 
     keep = {"t", "n", *wanted}
     series = {sid: {k: v for k, v in cols.items() if k in keep} for sid, cols in series.items()}
-    return {
+    # Encoded directly: these are plain lists of numbers, and FastAPI's generic
+    # encoder spent more time walking them than the query took.
+    return Response(content=encode({
         "start": start.isoformat(),
         "end": end.isoformat(),
         "bucket": chosen,
         "tz": tz,
         "fields": wanted,
         "series": series,
-    }
+    }), media_type="application/json")
