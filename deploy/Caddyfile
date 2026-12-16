@@ -27,6 +27,10 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		# The Home tab may ask for the location (once, when the visitor taps
+		# "Use my location"); nothing embedded in the page may, and the app
+		# never uses the camera or microphone.
+		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
 		-Server
 	}
 }

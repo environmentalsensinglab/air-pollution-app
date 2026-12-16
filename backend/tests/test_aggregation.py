@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.dependencies import get_reading_repository, get_visible_sensor_ids
 from app.main import app
+from app.api.v1 import readings as readings_api
 from app.services import aggregation as agg
 
 UTC = timezone.utc
@@ -62,6 +63,27 @@ class FakeRepo:
     async def aggregate_for_sensors(self, ids, start, end, bucket, tz):
         self.calls.append((ids, start, end, bucket, tz))
         return self.rows
+
+
+class MemoryCache:
+    """Stands in for Redis."""
+
+    def __init__(self):
+        self.data, self.ttl = {}, {}
+
+    async def get(self, key):
+        return self.data.get(key)
+
+    async def set(self, key, value, ttl=None):
+        self.data[key], self.ttl[key] = value, ttl
+        return True
+
+
+@pytest.fixture(autouse=True)
+def memory_cache(monkeypatch):
+    fake = MemoryCache()
+    monkeypatch.setattr(readings_api, "cache", fake)
+    return fake
 
 
 @pytest.fixture
@@ -172,3 +194,35 @@ def test_only_the_visible_sensors_of_a_request_are_queried(client_with):
     client, repo = client_with([], visible={SID})
     client.get(_url(sensor_ids=f"{SID},{other}", bucket="raw"))
     assert repo.calls[0][0] == [SID]
+
+
+def test_hourly_averages_are_kept_briefly_and_revalidate(client_with, memory_cache):
+    rows = [(SID, T0, 5.0, 8.0, 3.0, 25.0, 60.0, 1010.0, 3)]
+    client, repo = client_with(rows)
+    url = _url(bucket="1h", end="2026-10-08T00:00:00Z")
+    first = client.get(url)
+    second = client.get(url)
+    assert first.status_code == second.status_code == 200
+    assert first.json() == second.json()
+    assert len(repo.calls) == 1  # the second answer came from the cache
+    assert list(memory_cache.ttl.values()) == [readings_api.AGGREGATE_TTL_SECONDS]
+    # The browser's copy is still good: 304 with no body.
+    again = client.get(url, headers={"If-None-Match": first.headers["ETag"]})
+    assert again.status_code == 304 and again.content == b""
+
+
+def test_fine_averages_are_not_cached(client_with, memory_cache):
+    client, repo = client_with([])
+    client.get(_url(bucket="10m"))
+    client.get(_url(bucket="10m"))
+    assert len(repo.calls) == 2
+    assert memory_cache.data == {}
+
+
+def test_cache_key_ignores_sensor_order_but_not_the_range():
+    a, b = uuid.uuid4(), uuid.uuid4()
+    end = T0 + timedelta(days=1)
+    key = readings_api.aggregate_cache_key
+    assert key([a, b], T0, end, "1h", "UTC", ["aqi"]) == key([b, a], T0, end, "1h", "UTC", ["aqi"])
+    assert key([a], T0, end, "1h", "UTC", ["aqi"]) != key([a], T0, end + timedelta(hours=1), "1h", "UTC", ["aqi"])
+    assert key([a], T0, end, "1h", "UTC", ["aqi"]) != key([a], T0, end, "1h", "UTC", ["aqi", "pm2_5"])
