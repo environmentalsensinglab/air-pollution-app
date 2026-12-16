@@ -14,16 +14,18 @@ set -euo pipefail
 main() {
   # shellcheck source=deploy/common.sh
   . "$(dirname "$0")/common.sh"
-  local file="" allow_empty=0 tmp container
+  local file="" allow_empty=0
+  # Not local: the EXIT trap runs after main has returned.
+  TMP_DIR="" CONTAINER=""
   for a in "$@"; do
     case "$a" in
       --allow-empty) allow_empty=1 ;;
       *) file="$a" ;;
     esac
   done
-  tmp="$(mktemp -d)"
-  container="air-restore-test-$$"
-  trap 'docker rm -f "$container" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+  TMP_DIR="$(mktemp -d)"
+  CONTAINER="air-restore-test-$$"
+  trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; rm -rf "$TMP_DIR"' EXIT
 
   if [ -z "$file" ]; then
     local conf="${AIR_BACKUP_ENV:-$REPO/backup.env}"
@@ -37,24 +39,24 @@ main() {
     newest="$(rclone lsf "b2:$bucket/nightly" | sort | tail -n 1)"
     [ -n "$newest" ] || die "no nightly copy in b2:$bucket"
     log "downloading $newest"
-    rclone copyto "b2:$bucket/nightly/$newest" "$tmp/restore.dump"
-    file="$tmp/restore.dump"
+    rclone copyto "b2:$bucket/nightly/$newest" "$TMP_DIR/restore.dump"
+    file="$TMP_DIR/restore.dump"
   fi
   [ -f "$file" ] || die "no such file: $file"
 
   log "starting a throwaway database"
-  docker run -d --name "$container" -e POSTGRES_PASSWORD="$(head -c 18 /dev/urandom | base64)" \
+  docker run -d --name "$CONTAINER" -e POSTGRES_PASSWORD="$(head -c 18 /dev/urandom | base64)" \
     -e POSTGRES_DB=restore_test postgres:15 >/dev/null
   for _ in $(seq 60); do
-    docker exec "$container" pg_isready -U postgres -d restore_test >/dev/null 2>&1 && break
+    docker exec "$CONTAINER" pg_isready -U postgres -d restore_test >/dev/null 2>&1 && break
     sleep 1
   done
   sleep 2  # the image restarts the server once after its first start
 
   log "restoring $(du -h "$file" | cut -f1)"
-  docker exec -i "$container" pg_restore --no-owner -U postgres -d restore_test < "$file"
+  docker exec -i "$CONTAINER" pg_restore --no-owner -U postgres -d restore_test < "$file"
 
-  q() { docker exec "$container" psql -tA -U postgres -d restore_test -c "$1"; }
+  q() { docker exec "$CONTAINER" psql -tA -U postgres -d restore_test -c "$1"; }
   local readings sensors users revision newest_reading
   revision="$(q 'SELECT version_num FROM alembic_version')"
   readings="$(q 'SELECT count(*) FROM readings')"
