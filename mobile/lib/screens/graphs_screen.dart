@@ -36,14 +36,17 @@ String unitOf(SensorParameter p) {
 }
 
 class GraphsScreen extends StatefulWidget {
-  const GraphsScreen({super.key});
+  const GraphsScreen({super.key, this.api});
+
+  /// For tests.
+  final ApiClient? api;
 
   @override
   State<GraphsScreen> createState() => _GraphsScreenState();
 }
 
 class _GraphsScreenState extends State<GraphsScreen> {
-  final ApiClient _api = ApiClient();
+  late final ApiClient _api = widget.api ?? ApiClient();
 
   HistorySelection _selection = const HistorySelection();
   Set<String> _sensorIds = {};
@@ -60,6 +63,7 @@ class _GraphsScreenState extends State<GraphsScreen> {
   /// instead of a tooltip that covers the lines next to the pointer.
   final ValueNotifier<_Hover?> _hover = ValueNotifier(null);
   final GlobalKey _hoverBoxKey = GlobalKey();
+  double _hoverBoxWidth = _hoverMaxWidth;
 
   // Distinct, colorblind-friendly line colors.
   static const List<Color> _palette = [
@@ -376,13 +380,21 @@ class _GraphsScreenState extends State<GraphsScreen> {
                     valueListenable: _hover,
                     builder: (context, hover, _) {
                       if (hover == null) return const SizedBox.shrink();
-                      final width =
-                          _hoverBoxKey.currentContext?.size?.width ??
-                          _hoverMaxWidth;
+                      // The box's width from the last frame: a size can't be
+                      // read while building (debug builds throw, and the box
+                      // flickered as a red error panel).
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        final box =
+                            _hoverBoxKey.currentContext?.findRenderObject()
+                                as RenderBox?;
+                        if (box != null && box.hasSize) {
+                          _hoverBoxWidth = box.size.width;
+                        }
+                      });
                       final right = hoverBoxOnRight(
                         pointerX: hover.x,
                         boxLeft: _plotLeft,
-                        boxWidth: width,
+                        boxWidth: _hoverBoxWidth,
                       );
                       return Positioned(
                         top: 4,
