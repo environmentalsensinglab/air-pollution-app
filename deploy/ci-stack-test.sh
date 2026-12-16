@@ -85,7 +85,8 @@ printf '\nraise SystemExit("broken on purpose by deploy/ci-stack-test.sh")\n' >>
 git add backend/alembic/versions/zz_ci_broken.py backend/app/main.py
 git -c user.email=ci@example.org -c user.name=CI commit -q -m "CI: broken on purpose" --no-verify
 BAD="$(git rev-parse HEAD)"
-cp "web/incoming/$SHA.tar.gz" "web/incoming/$BAD.tar.gz"
+# The same web build (deploy.sh removed the upload once it was deployed).
+tar -czf "web/incoming/$BAD.tar.gz" -C "web/releases/$SHA" .
 
 if DEPLOY_HEALTH_TIMEOUT=150 deploy/deploy.sh deploy "$BAD" --local; then
   fail "the broken version was accepted"
