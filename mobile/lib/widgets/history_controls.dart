@@ -383,3 +383,104 @@ class GroupedSensorPicker extends StatelessWidget {
     );
   }
 }
+
+/// Two menus: first the city (monitored area), then one sensor in it. The
+/// first city is chosen to begin with; with one city only, its menu still
+/// shows so the layout doesn't change when a second city is added.
+class CitySensorPicker extends StatefulWidget {
+  const CitySensorPicker({
+    super.key,
+    required this.sensors,
+    required this.boxes,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<Sensor> sensors;
+  final List<PollingBox> boxes;
+  final String? selected;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<CitySensorPicker> createState() => _CitySensorPickerState();
+}
+
+class _CitySensorPickerState extends State<CitySensorPicker> {
+  String? _city;
+
+  /// Cities that have at least one sensor, in the server's order.
+  List<PollingBox> get _cities => [
+        for (final b in widget.boxes)
+          if (widget.sensors.any((s) => s.boxIds.contains(b.id))) b,
+      ];
+
+  List<Sensor> _sensorsIn(String? city) =>
+      widget.sensors.where((s) => s.boxIds.contains(city)).toList()
+        ..sort((a, b) => a.name.compareTo(b.name));
+
+  String? _effectiveCity() {
+    final cities = _cities;
+    if (cities.isEmpty) return null;
+    if (cities.any((c) => c.id == _city)) return _city;
+    // Start from the city of the sensor already chosen, else the first one.
+    final chosen = widget.sensors.where((s) => s.id == widget.selected);
+    if (chosen.isNotEmpty) {
+      for (final c in cities) {
+        if (chosen.first.boxIds.contains(c.id)) return c.id;
+      }
+    }
+    return cities.first.id;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final cities = _cities;
+    final city = _effectiveCity();
+    final inCity = _sensorsIn(city);
+    final selected = inCity.any((s) => s.id == widget.selected) ? widget.selected : null;
+    final cityMenu = DropdownButtonFormField<String>(
+      initialValue: city,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: t.cityLabel),
+      items: [
+        for (final c in cities)
+          DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (v) => setState(() => _city = v),
+    );
+    final sensorMenu = DropdownButtonFormField<String>(
+      // A new city empties the sensor menu: rebuild it rather than keep a
+      // value that is no longer in its list.
+      key: ValueKey('sensor-menu-$city'),
+      initialValue: selected,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: t.sensor),
+      hint: Text(t.pickSensor),
+      items: [
+        for (final s in inCity)
+          DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (v) {
+        if (v != null) widget.onChanged(v);
+      },
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: LayoutBuilder(builder: (context, c) {
+        // Side by side when there is room, one above the other on phones.
+        if (c.maxWidth >= 520) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 2, child: cityMenu),
+              const SizedBox(width: 12),
+              Expanded(flex: 3, child: sensorMenu),
+            ],
+          );
+        }
+        return Column(children: [cityMenu, const SizedBox(height: 8), sensorMenu]);
+      }),
+    );
+  }
+}

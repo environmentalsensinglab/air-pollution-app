@@ -10,6 +10,7 @@ import 'package:mobile/core/utils/format.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/widgets/account_section.dart';
+import 'package:mobile/widgets/install_guide.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
@@ -57,6 +58,15 @@ class AboutScreen extends StatelessWidget {
               _SectionHeader(t.accountSection),
               const SizedBox(height: 4),
               const AccountSection(),
+              const SizedBox(height: 24),
+            ],
+            // The banner on Home can be hidden; the guide stays reachable here.
+            if (context.watch<InstallHint>().available) ...[
+              OutlinedButton.icon(
+                icon: const Icon(Icons.add_to_home_screen),
+                label: Text(t.installTitle),
+                onPressed: () => showInstallGuide(context),
+              ),
               const SizedBox(height: 24),
             ],
             _SectionHeader(t.aboutSectionAbout),

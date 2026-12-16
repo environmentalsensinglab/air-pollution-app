@@ -1,4 +1,4 @@
-/// Sensor List Screen - Display all sensors in a list with AQI color coding
+// Sensor list - every sensor with AQI color coding
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -9,24 +9,15 @@ import 'package:mobile/widgets/sensor_detail_sheet.dart';
 import 'package:mobile/widgets/sensor_status.dart';
 import 'package:mobile/widgets/skeleton.dart';
 
-class SensorListScreen extends StatelessWidget {
-  const SensorListScreen({Key? key}) : super(key: key);
+/// The sensor list (the Table tab's "Current" mode): every sensor with its
+/// AQI color; tapping one opens its details at the bottom of the screen.
+class SensorListView extends StatelessWidget {
+  const SensorListView({super.key});
 
   @override
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(t.listTitle),
-        actions: [
-          IconButton(
-            tooltip: t.language,
-            icon: const Icon(Icons.translate),
-            onPressed: () => context.read<LocaleProvider>().toggle(),
-          ),
-        ],
-      ),
-      body: Consumer<SensorProvider>(
+    return Consumer<SensorProvider>(
         builder: (context, sensorProvider, _) {
           if (sensorProvider.isLoading) {
             return const SkeletonList();
@@ -142,7 +133,6 @@ class SensorListScreen extends StatelessWidget {
             ),
           );
         },
-      ),
     );
   }
 }

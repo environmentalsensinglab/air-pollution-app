@@ -65,7 +65,7 @@ ResearchApi _api(List<http.Request> log, {Map<String, http.Response>? override})
       }),
     );
 
-AuthProvider _researcher({bool mustChange = false}) => AuthProvider(
+AuthProvider _researcher({bool mustChange = false, String role = 'researcher'}) => AuthProvider(
       api: AuthApi(
         baseUrl: 'http://api.test',
         client: MockClient((_) async => _json({
@@ -73,7 +73,7 @@ AuthProvider _researcher({bool mustChange = false}) => AuthProvider(
               'expires_in': 43200,
               'user': {
                 'id': '00000000-0000-0000-0000-000000000001', 'email': 'r@example.org',
-                'full_name': 'R', 'role': 'researcher', 'must_change_password': mustChange,
+                'full_name': 'R', 'role': role, 'must_change_password': mustChange,
               },
             })),
       ),
@@ -213,5 +213,21 @@ void main() {
         expect(tl.resGroup(g), isNot(g), reason: '$lang $g');
       }
     }
+  });
+
+  testWidgets('administrators open the admin pages from Research; researchers do not see them',
+      (tester) async {
+    final t = AppLocalizations(const Locale('en'));
+    final researcher = _researcher();
+    await researcher.login('r@example.org', 'pw');
+    await _pump(tester, researcher, _api([]), 'en');
+    expect(find.text(t.adminOptions), findsNothing);
+    expect(find.byTooltip(t.adminOptions), findsNothing);
+
+    final admin = _researcher(role: 'admin');
+    await admin.login('r@example.org', 'pw');
+    await _pump(tester, admin, _api([]), 'en');
+    expect(find.text(t.adminOptions), findsOneWidget);
+    expect(find.byTooltip(t.adminOptions), findsOneWidget);
   });
 }

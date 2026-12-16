@@ -56,6 +56,11 @@ class _GraphsScreenState extends State<GraphsScreen> {
   int _requestId = 0;
   Timer? _debounce;
 
+  /// What the pointer is over: shown in a box at the chart's top corner
+  /// instead of a tooltip that covers the lines next to the pointer.
+  final ValueNotifier<_Hover?> _hover = ValueNotifier(null);
+  final GlobalKey _hoverBoxKey = GlobalKey();
+
   // Distinct, colorblind-friendly line colors.
   static const List<Color> _palette = [
     Color(0xFF1F77B4),
@@ -71,6 +76,7 @@ class _GraphsScreenState extends State<GraphsScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _hover.dispose();
     super.dispose();
   }
 
@@ -283,89 +289,119 @@ class _GraphsScreenState extends State<GraphsScreen> {
             // Charts always read left to right, even in Hebrew.
             child: Directionality(
               textDirection: TextDirection.ltr,
-              child: Semantics(
-                label: AppLocalizations.of(context).chartHint,
-                child: LineChart(
-                  LineChartData(
-                    minX: 0,
-                    maxX: maxX,
-                    lineBarsData: lines,
-                    lineTouchData: LineTouchData(
-                      touchTooltipData: LineTouchTooltipData(
-                        maxContentWidth: 260,
-                        tooltipRoundedRadius: 4,
-                        tooltipPadding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        fitInsideHorizontally: true,
-                        fitInsideVertically: true,
-                        tooltipBorder: BorderSide(color: scheme.outline),
-                        // Opaque surface with normal text color: readable in
-                        // light and dark themes.
-                        getTooltipColor: (_) => scheme.surfaceContainerHighest,
-                        getTooltipItems: (touched) {
-                          return [
-                            for (var i = 0; i < touched.length; i++)
-                              _tooltipItem(
-                                touched[i],
-                                lineInfo,
-                                i == 0,
-                                range.start,
-                                scheme,
+              child: Stack(
+                // Fill the space: the chart is the only content that sizes it.
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: Semantics(
+                      label: AppLocalizations.of(context).chartHint,
+                      child: LineChart(
+                        LineChartData(
+                          minX: 0,
+                          maxX: maxX,
+                          lineBarsData: lines,
+                          lineTouchData: LineTouchData(
+                            // The values go in the corner box (below); the chart
+                            // itself only marks the touched points.
+                            touchTooltipData: LineTouchTooltipData(
+                              getTooltipItems: (touched) => [
+                                for (final _ in touched) null,
+                              ],
+                            ),
+                            touchCallback: (event, response) {
+                              final spots = response?.lineBarSpots;
+                              final at = event.localPosition;
+                              if (!event.isInterestedForInteractions ||
+                                  spots == null ||
+                                  spots.isEmpty ||
+                                  at == null) {
+                                _hover.value = null;
+                                return;
+                              }
+                              _hover.value = _Hover(spots, at.dx);
+                            },
+                          ),
+                          titlesData: FlTitlesData(
+                            topTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            rightTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            leftTitles: AxisTitles(
+                              axisNameWidget: Text(
+                                _axisName(),
+                                style: const TextStyle(fontSize: 11),
                               ),
-                          ];
-                        },
+                              axisNameSize: 18,
+                              sideTitles: const SideTitles(
+                                showTitles: true,
+                                reservedSize: 40,
+                              ),
+                            ),
+                            bottomTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: multiDay ? 30 : 34,
+                                interval: step,
+                                getTitlesWidget: (value, meta) {
+                                  final ts = range.start
+                                      .add(Duration(minutes: value.round()))
+                                      .toLocal();
+                                  final label = step >= 1440
+                                      ? formatDate(context, ts)
+                                      : (spanMinutes > 24 * 60
+                                            ? '${formatDate(context, ts)}\n${formatTime(ts)}'
+                                            : formatTime(ts));
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      label,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 10),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                          gridData: const FlGridData(show: true),
+                          borderData: FlBorderData(show: true),
+                        ),
                       ),
                     ),
-                    titlesData: FlTitlesData(
-                      topTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-                      rightTitles: const AxisTitles(
-                        sideTitles: SideTitles(showTitles: false),
-                      ),
-                      leftTitles: AxisTitles(
-                        axisNameWidget: Text(
-                          _axisName(),
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                        axisNameSize: 18,
-                        sideTitles: const SideTitles(
-                          showTitles: true,
-                          reservedSize: 40,
-                        ),
-                      ),
-                      bottomTitles: AxisTitles(
-                        sideTitles: SideTitles(
-                          showTitles: true,
-                          reservedSize: multiDay ? 30 : 34,
-                          interval: step,
-                          getTitlesWidget: (value, meta) {
-                            final ts = range.start
-                                .add(Duration(minutes: value.round()))
-                                .toLocal();
-                            final label = step >= 1440
-                                ? formatDate(context, ts)
-                                : (spanMinutes > 24 * 60
-                                      ? '${formatDate(context, ts)}\n${formatTime(ts)}'
-                                      : formatTime(ts));
-                            return Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                label,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 10),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    gridData: const FlGridData(show: true),
-                    borderData: FlBorderData(show: true),
                   ),
-                ),
+                  ValueListenableBuilder<_Hover?>(
+                    valueListenable: _hover,
+                    builder: (context, hover, _) {
+                      if (hover == null) return const SizedBox.shrink();
+                      final width =
+                          _hoverBoxKey.currentContext?.size?.width ??
+                          _hoverMaxWidth;
+                      final right = hoverBoxOnRight(
+                        pointerX: hover.x,
+                        boxLeft: _plotLeft,
+                        boxWidth: width,
+                      );
+                      return Positioned(
+                        top: 4,
+                        left: right ? null : _plotLeft,
+                        right: right ? 4 : null,
+                        // Left to right like the chart (and the old tooltip): a date,
+                        // a sensor name and a number keep their order in Hebrew.
+                        child: IgnorePointer(
+                          child: _hoverBox(
+                            hover.spots,
+                            lineInfo,
+                            range.start,
+                            scheme,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
           ),
@@ -399,33 +435,67 @@ class _GraphsScreenState extends State<GraphsScreen> {
     return 43200;
   }
 
-  LineTooltipItem _tooltipItem(
-    LineBarSpot spot,
+  /// Where the plot starts: the y-axis labels and name take this much.
+  static const double _plotLeft = 62;
+  static const double _hoverMaxWidth = 260;
+
+  /// The time and each touched line's value, in a box at the chart's top
+  /// corner.
+  Widget _hoverBox(
+    List<LineBarSpot> spots,
     List<({Color color, String name, SensorParameter p})> info,
-    bool first,
     DateTime start,
     ColorScheme scheme,
   ) {
-    final line = info[spot.barIndex];
-    final time = start.add(Duration(minutes: spot.x.round()));
-    final unit = unitOf(line.p);
-    final value = line.p == SensorParameter.aqi
-        ? spot.y.round().toString()
-        : spot.y.toStringAsFixed(1);
-    final text =
-        '${line.name} · ${AppLocalizations.of(context).parameterLabel(line.p)}: $value${unit.isEmpty ? '' : ' $unit'}';
+    final t = AppLocalizations.of(context);
+    final time = start.add(Duration(minutes: spots.first.x.round()));
     final base = TextStyle(color: scheme.onSurface, fontSize: 12);
-    return LineTooltipItem(
-      first ? '${formatDateTime(context, time)}\n' : '',
-      base.copyWith(fontWeight: FontWeight.w700),
-      textAlign: TextAlign.start,
-      children: [
-        TextSpan(
-          text: '● ',
-          style: TextStyle(color: line.color, fontSize: 14),
-        ),
-        TextSpan(text: text, style: base),
-      ],
+    return Container(
+      key: _hoverBoxKey,
+      constraints: const BoxConstraints(maxWidth: _hoverMaxWidth),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        border: Border.all(color: scheme.outline),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            formatDateTime(context, time),
+            style: base.copyWith(fontWeight: FontWeight.w700),
+          ),
+          for (final spot in spots)
+            if (spot.barIndex < info.length)
+              Builder(
+                builder: (context) {
+                  final line = info[spot.barIndex];
+                  final unit = unitOf(line.p);
+                  final value = line.p == SensorParameter.aqi
+                      ? spot.y.round().toString()
+                      : spot.y.toStringAsFixed(1);
+                  return Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: '● ',
+                          style: TextStyle(color: line.color, fontSize: 14),
+                        ),
+                        TextSpan(
+                          text:
+                              '${line.name} · ${t.parameterLabel(line.p)}: '
+                              '${ltr('$value${unit.isEmpty ? '' : ' $unit'}')}',
+                          style: base,
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+        ],
+      ),
     );
   }
 
@@ -440,3 +510,18 @@ class _GraphsScreenState extends State<GraphsScreen> {
     );
   }
 }
+
+/// The touched points and where the pointer is (from the chart's left edge).
+class _Hover {
+  final List<LineBarSpot> spots;
+  final double x;
+  const _Hover(this.spots, this.x);
+}
+
+/// The corner box sits at the top left of the plot, and moves to the top
+/// right while the pointer is under it, so it never hides what is pointed at.
+bool hoverBoxOnRight({
+  required double pointerX,
+  required double boxLeft,
+  required double boxWidth,
+}) => pointerX <= boxLeft + boxWidth + 8;

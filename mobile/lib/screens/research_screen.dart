@@ -15,6 +15,7 @@ import 'package:mobile/core/utils/download.dart' as download;
 import 'package:mobile/core/utils/format.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/screens/account/change_password_screen.dart';
+import 'package:mobile/screens/admin/admin_home_screen.dart';
 import 'package:mobile/widgets/account_form.dart';
 
 /// Averaging choices, as the server names them.
@@ -283,8 +284,28 @@ class _ResearchScreenState extends State<ResearchScreen> {
     } else {
       body = _form(context, t);
     }
-    return Scaffold(appBar: AppBar(title: Text(t.resTitle)), body: body);
+    final admin = auth.account?.role == 'admin';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(t.resTitle),
+        actions: [
+          if (admin)
+            IconButton(
+              tooltip: t.adminOptions,
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              onPressed: _openAdmin,
+            ),
+        ],
+      ),
+      body: body,
+    );
   }
+
+  /// Administrators reach the admin pages from here (no tab of their own,
+  /// so the bottom bar never has more than six tabs).
+  void _openAdmin() => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const AdminHomeScreen()),
+      );
 
   Widget _centered(List<Widget> children) => Center(
         child: Padding(
@@ -306,6 +327,19 @@ class _ResearchScreenState extends State<ResearchScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
             children: [
+              if (context.read<AuthProvider>().account?.role == 'admin') ...[
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: const Icon(Icons.admin_panel_settings_outlined),
+                    title: Text(t.adminOptions),
+                    subtitle: Text(t.adminOptionsHint),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _openAdmin,
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               Text(t.resIntro, style: theme.textTheme.bodyMedium),
               _section(t.resSensors),
               _sensorPicker(t),

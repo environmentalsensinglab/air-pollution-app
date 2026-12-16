@@ -165,13 +165,15 @@ class ApiClient {
     required DateTime end,
     String? bucket,
     String tz = 'Asia/Jerusalem',
+    List<String>? fields,
   }) async {
     final params = {
       'sensor_ids': sensorIds.join(','),
       'start': start.toUtc().toIso8601String(),
       'end': end.toUtc().toIso8601String(),
       'tz': tz,
-      if (bucket != null) 'bucket': bucket,
+      'bucket': ?bucket,
+      if (fields != null) 'fields': fields.join(','),
     };
     try {
       final uri = _buildUri('${AppConstants.readingsEndpoint}/aggregate',

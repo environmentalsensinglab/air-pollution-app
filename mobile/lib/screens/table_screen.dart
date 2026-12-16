@@ -1,9 +1,11 @@
-// Table Screen - tabular view of sensor data for everyone (no login).
+// Table tab - sensor data for everyone (no login).
 //
 // Two modes:
-//  - Current: latest reading for every sensor, filterable by area (polling box).
-//  - History: one sensor, any time range, averaged into buckets (every reading,
-//    5/10/30 min, 1 h, 1 day) by the server. Newest rows first.
+//  - Current: the sensor list, every sensor with its AQI color; tapping one
+//    opens its details at the bottom of the screen.
+//  - History: one sensor (chosen by city, then sensor), any time range,
+//    averaged into buckets (every reading, 5/10/30 min, 1 h, 1 day) by the
+//    server. Newest rows first.
 
 import 'dart:async';
 
@@ -17,7 +19,7 @@ import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/models/aggregate.dart';
 import 'package:mobile/models/reading.dart';
 import 'package:mobile/widgets/history_controls.dart';
-import 'package:mobile/widgets/sensor_status.dart';
+import 'package:mobile/widgets/sensor_list_view.dart';
 import 'package:mobile/widgets/skeleton.dart';
 
 class TableScreen extends StatefulWidget {
@@ -30,9 +32,6 @@ class TableScreen extends StatefulWidget {
 class _TableScreenState extends State<TableScreen> {
   final ApiClient _api = ApiClient();
   bool _historyMode = false;
-
-  // Current mode: null = all areas.
-  String? _boxFilter;
 
   // History mode
   HistorySelection _selection = const HistorySelection();
@@ -129,89 +128,10 @@ class _TableScreenState extends State<TableScreen> {
             ),
           ),
           Expanded(
-            child: _historyMode ? _buildHistory(t) : _buildCurrent(t),
+            child: _historyMode ? _buildHistory(t) : const SensorListView(),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildCurrent(AppLocalizations t) {
-    return Consumer<SensorProvider>(
-      builder: (context, provider, _) {
-        final boxes = provider.boxes;
-        final boxName = {for (final b in boxes) b.id: b.name};
-        var sensors =
-            provider.sensors.where((s) => s.latestReading != null).toList();
-        if (_boxFilter != null) {
-          sensors = sensors.where((s) => s.boxIds.contains(_boxFilter)).toList();
-        }
-        // Group by first area name, then by sensor name.
-        String areaOf(s) =>
-            s.boxIds.map((id) => boxName[id]).whereType<String>().join(', ');
-        sensors.sort((a, b) {
-          final byArea = areaOf(a).compareTo(areaOf(b));
-          return byArea != 0 ? byArea : a.name.compareTo(b.name);
-        });
-
-        return Column(
-          children: [
-            if (boxes.length > 1)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: DropdownButton<String?>(
-                    value: _boxFilter,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(value: null, child: Text(t.allBoxes)),
-                      for (final b in boxes)
-                        DropdownMenuItem(value: b.id, child: Text(b.name)),
-                    ],
-                    onChanged: (v) => setState(() => _boxFilter = v),
-                  ),
-                ),
-              ),
-            Expanded(
-              child: sensors.isEmpty
-                  ? Center(child: Text(t.noSensors))
-                  : SingleChildScrollView(
-                      scrollDirection: Axis.vertical,
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: DataTable(
-                          columns: [
-                            DataColumn(label: Text(t.sensor)),
-                            if (boxes.length > 1)
-                              DataColumn(label: Text(t.area)),
-                            const DataColumn(label: Text('AQI')),
-                            const DataColumn(label: Text('PM2.5 (µg/m³)')),
-                            const DataColumn(label: Text('PM10 (µg/m³)')),
-                            DataColumn(label: Text('${t.estTemperature} (°C)')),
-                            DataColumn(label: Text('${t.relHumidity} (%)')),
-                            DataColumn(label: Text(t.status)),
-                          ],
-                          rows: sensors.map((s) {
-                            final r = s.latestReading!;
-                            return DataRow(cells: [
-                              DataCell(Text(s.name)),
-                              if (boxes.length > 1) DataCell(Text(areaOf(s))),
-                              DataCell(Text('${r.aqiValue}')),
-                              DataCell(Text(_f(r.pm25))),
-                              DataCell(Text(_f(r.pm10))),
-                              DataCell(Text(_f(r.temperatureCelsius))),
-                              DataCell(Text(_f(r.humidity, 0))),
-                              DataCell(_statusChip(r.healthStatus)),
-                            ]);
-                          }).toList(),
-                        ),
-                      ),
-                    ),
-            ),
-          ],
-        );
-      },
     );
   }
 
@@ -226,13 +146,12 @@ class _TableScreenState extends State<TableScreen> {
             _scheduleReload();
           },
         ),
-        GroupedSensorPicker(
+        CitySensorPicker(
           sensors: provider.sensors,
           boxes: provider.boxes,
-          selected: _sensorIds,
-          multi: false,
-          onChanged: (ids) {
-            setState(() => _sensorIds = ids);
+          selected: _sensorIds.isEmpty ? null : _sensorIds.first,
+          onChanged: (id) {
+            setState(() => _sensorIds = {id});
             _scheduleReload();
           },
         ),
@@ -308,18 +227,6 @@ class _TableScreenState extends State<TableScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _statusChip(String status) {
-    final t = AppLocalizations.of(context);
-    return Text(
-      statusTitle(t, status),
-      style: TextStyle(
-        color: statusColor(context, status),
-        fontSize: 12,
-        fontWeight: status == 'ok' ? FontWeight.w400 : FontWeight.w700,
-      ),
     );
   }
 
