@@ -43,6 +43,9 @@ db_revision() {
 # domain's name to 127.0.0.1 (so HTTPS is checked with the real certificate).
 local_site() {
   site="$(env_value SITE_ADDRESS)"
+  # AIR_LOCAL_URL: where this machine reaches the site, when that is not
+  # 127.0.0.1 (running the deploy from inside a container, as a local test does).
+  if [ -n "${AIR_LOCAL_URL:-}" ]; then SITE_URL="$AIR_LOCAL_URL"; SITE_RESOLVE=""; return; fi
   case "$site" in
     :*) SITE_URL="http://127.0.0.1$site"; SITE_RESOLVE="" ;;
     http://*) SITE_URL="$site"; SITE_RESOLVE="" ;;

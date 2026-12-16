@@ -92,6 +92,6 @@ fi
 [ "$(readlink web/current)" = "releases/$SHA" ] || fail "the web app was not put back"
 [ "$(psql_q 'SELECT version_num FROM alembic_version')" = "$before" ] || fail "the migration revision was not put back"
 [ -z "$(psql_q "SELECT to_regclass('ci_broken_marker')")" ] || fail "the broken migration's table is still there"
-deploy/smoke-test.sh http://127.0.0.1 --timeout 60 || fail "the good version does not work after the rollback"
+deploy/smoke-test.sh "${AIR_LOCAL_URL:-http://127.0.0.1}" --timeout 60 || fail "the good version does not work after the rollback"
 
 step "all deploy kit checks passed"
