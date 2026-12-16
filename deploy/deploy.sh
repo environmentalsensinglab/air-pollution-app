@@ -193,7 +193,9 @@ rollback() {
 
   [ -d "$WEB/releases/$prev" ] || die "the web build of $prev is gone; deploy it again instead"
   if [ "$rev_now" != "$rev_then" ]; then
-    [ -n "$dump" ] && [ -f "$dump" ] || die "the database changed (${rev_then:-empty} -> $rev_now) and its copy is missing; restore by hand"
+    if [ -z "$dump" ] || [ ! -f "$dump" ]; then
+      die "the database changed (${rev_then:-empty} -> $rev_now) and its copy is missing; restore by hand"
+    fi
     restore_dump "$dump"
   fi
   git -C "$REPO" -c advice.detachedHead=false checkout --quiet --detach "$prev"

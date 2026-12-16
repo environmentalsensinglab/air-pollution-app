@@ -22,7 +22,9 @@ main() {
   B2_APP_KEY="$(sed -n 's/^B2_APP_KEY=//p' "$conf" | tail -n 1)"
   B2_BUCKET="$(sed -n 's/^B2_BUCKET=//p' "$conf" | tail -n 1)"
   PING="$(sed -n 's/^BACKUP_PING_URL=//p' "$conf" | tail -n 1)"
-  [ -n "$B2_KEY_ID" ] && [ -n "$B2_APP_KEY" ] && [ -n "$B2_BUCKET" ] || die "B2_KEY_ID, B2_APP_KEY and B2_BUCKET must be set in $conf"
+  if [ -z "$B2_KEY_ID" ] || [ -z "$B2_APP_KEY" ] || [ -z "$B2_BUCKET" ]; then
+    die "B2_KEY_ID, B2_APP_KEY and B2_BUCKET must be set in $conf"
+  fi
 
   # rclone reads the remote from the environment: no config file holds the key.
   export RCLONE_CONFIG_B2_TYPE=b2
@@ -36,7 +38,7 @@ main() {
   ping_monitor ""
 }
 
-# shellcheck disable=SC2329  # called by the EXIT trap
+# shellcheck disable=SC2317,SC2329  # called by the EXIT trap
 on_exit() {
   if [ "$1" -ne 0 ]; then ping_monitor /fail; fi
 }
