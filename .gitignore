@@ -76,5 +76,10 @@ backend/celerybeat-schedule*
 # local DB backups
 backups/
 
+# Deploy kit, on the server: served web builds, deploy state, backup key
+/web/
+/.deploy/
+/backup.env
+
 # Database backups (contain account data)
 *.dump
