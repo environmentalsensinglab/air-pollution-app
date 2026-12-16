@@ -16,7 +16,6 @@ mobile/build/
 mobile/.dart_tool/
 mobile/.flutter-plugins
 mobile/.flutter-plugins-dependencies
-mobile/pubspec.lock
 # Build-time settings with your own keys (copy dart_defines.example.json)
 mobile/dart_defines.json
 mobile/dart_defines.*.json
@@ -75,6 +74,11 @@ backend/celerybeat-schedule*
 
 # local DB backups
 backups/
+
+# Deploy kit, on the server: served web builds, deploy state, backup key
+/web/
+/.deploy/
+/backup.env
 
 # Database backups (contain account data)
 *.dump

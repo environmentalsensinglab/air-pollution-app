@@ -10,7 +10,7 @@
 	}
 
 	handle {
-		root * /srv/web
+		root * /srv/site/current
 		# Flutter's JS/HTML files aren't content-hashed: make browsers
 		# revalidate (cheap 304s) so a new deploy is picked up immediately.
 		header Cache-Control "no-cache"

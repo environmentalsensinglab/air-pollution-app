@@ -8,6 +8,8 @@ This module provides health check and system status endpoints for:
 
 USAGE:
     GET /health         → Basic health check (always returns 200 if API is up)
+    GET /api/v1/health/data → 503 when data collection has stopped (for the
+                          uptime monitor and the deploy check)
     GET /api/v1/status  → Detailed status including cache, database, etc.
 
 GRACEFUL DEGRADATION:
@@ -18,16 +20,19 @@ GRACEFUL DEGRADATION:
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Optional
 from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 
 from app.core.database import get_session
 from app.core.time import now_utc
 from app.core.cache import cache, CacheHealth
+from app.models.polling import PollingBox, SystemHeartbeat
+from app.services import app_settings
 
 
 router = APIRouter()
@@ -119,6 +124,64 @@ async def health_check():
     For detailed status including dependencies, use /api/v1/status
     """
     return HealthResponse(status="ok")
+
+
+# The poller beats every minute; three missed beats means it has stopped.
+POLLER_STOPPED_AFTER = timedelta(minutes=3)
+# Some slack on top of three polling intervals, for a slow PurpleAir answer.
+DATA_SLACK = timedelta(minutes=2)
+
+
+async def data_health(session: AsyncSession, now: datetime) -> dict:
+    """Is data still being collected? Each check is True, False or None (not
+    applicable); ``ok`` is False when any check is False."""
+    try:
+        await session.execute(text("SELECT 1"))
+    except Exception as e:
+        logger.error(f"Data health: database unavailable ({type(e).__name__}: {e})")
+        return {"ok": False, "database": False, "poller": None, "data": None,
+                "last_data_at": None}
+
+    beat = await session.get(SystemHeartbeat, "poll_tick")
+    poller = bool(beat and now - beat.last_beat < POLLER_STOPPED_AFTER)
+
+    active = (await session.execute(
+        select(func.count()).select_from(PollingBox).where(PollingBox.is_active.is_(True))
+    )).scalar_one()
+    last = (await session.execute(
+        select(func.max(PollingBox.last_success_at)).where(PollingBox.is_active.is_(True))
+    )).scalar_one()
+    if active == 0:
+        data = None  # nothing to collect
+    else:
+        interval = await app_settings.get_int(session, app_settings.POLLING_INTERVAL)
+        data = bool(last and now - last < timedelta(seconds=3 * interval) + DATA_SLACK)
+    return {
+        "ok": poller and data is not False,
+        "database": True,
+        "poller": poller,
+        "data": data,
+        "last_data_at": last.isoformat() if last else None,
+    }
+
+
+@router.get(
+    "/api/v1/health/data",
+    tags=["Health"],
+    summary="Is data still being collected?",
+    responses={503: {"description": "The database, the poller or new data is missing"}},
+)
+async def data_health_check(session: AsyncSession = Depends(get_session)):
+    """200 while readings keep arriving; 503 when the database is down, the
+    poller has stopped, or no area has had a successful poll for three polling
+    intervals. Point the uptime monitor here: /health only says the API answers.
+    Public, so it says which part failed but never why (that goes to the log)."""
+    body = await data_health(session, now_utc())
+    return JSONResponse(
+        body,
+        status_code=200 if body["ok"] else 503,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get(

@@ -51,6 +51,10 @@ final _sensors = [
 class FakeApi implements ApiClient {
   final List<List<String>> aggregateCalls = [];
 
+  /// (start, end, bucket) of each history request.
+  final List<({DateTime start, DateTime end, String? bucket})> aggregateRanges =
+      [];
+
   /// Local midnight of the smoky day.
   final DateTime smokyDay = () {
     final n = DateTime.now();
@@ -73,6 +77,7 @@ class FakeApi implements ApiClient {
     List<String>? fields,
   }) async {
     aggregateCalls.add(sensorIds);
+    aggregateRanges.add((start: start, end: end, bucket: bucket));
     final series = <String, AggregateSeries>{};
     for (final id in sensorIds) {
       final times = <DateTime>[];
@@ -95,7 +100,7 @@ class FakeApi implements ApiClient {
         'aqi': [for (final v in pm) aqiFromPm25(v!).roundToDouble()],
       }, List.filled(times.length, 12));
     }
-    return AggregateResult('1h', series);
+    return AggregateResult(bucket ?? '1h', series);
   }
 
   @override
@@ -449,6 +454,147 @@ void main() {
       await mouse.moveTo(Offset(chart.right - 20, chart.center.dy));
       await tester.pump();
       expect(tester.getCenter(box).dx, lessThan(chart.center.dx));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'scrolling on a graph zooms in around the pointer, refetches the window finer, and the buttons move and reset it',
+    (tester) async {
+      _size(tester, 1280, 900);
+      final api = FakeApi();
+      await tester.pumpWidget(
+        await _app(
+          GraphsScreen(api: api),
+          prefs: await _prefs(),
+          api: api,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Emek Zvulun a'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      final whole = api.aggregateRanges.last;
+      final wholeSpan = whole.end.difference(whole.start);
+      LineChartData chartData() =>
+          tester.widget<LineChart>(find.byType(LineChart)).data;
+      final before = chartData();
+      expect(before.maxX - before.minX, closeTo(wholeSpan.inMinutes, 1));
+
+      // Three wheel notches up, over the middle of the plot.
+      final chart = tester.getRect(find.byType(LineChart));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: chart.center);
+      addTearDown(mouse.removePointer);
+      for (var i = 0; i < 3; i++) {
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: chart.center,
+            scrollDelta: const Offset(0, -100),
+          ),
+        );
+        await tester.pump();
+      }
+      final zoomed = chartData();
+      final span = zoomed.maxX - zoomed.minX;
+      expect(span, closeTo(wholeSpan.inMinutes * 0.8 * 0.8 * 0.8, 2));
+      // The pointer's moment stays in the window.
+      final pointerX =
+          before.minX +
+          (before.maxX - before.minX) *
+              ((chart.center.dx - chart.left - 62) / (chart.width - 66));
+      expect(zoomed.minX, lessThan(pointerX));
+      expect(zoomed.maxX, greaterThan(pointerX));
+      expect(find.byTooltip('Show the whole range'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // After a pause the window is fetched again, finer than the whole range.
+      final calls = api.aggregateRanges.length;
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(api.aggregateRanges.length, calls + 1);
+      final fine = api.aggregateRanges.last;
+      expect(fine.bucket, 'raw');
+      // The window plus half a window on each side, inside the range.
+      expect(fine.start.isBefore(whole.start), isFalse);
+      expect(fine.end.isAfter(whole.end), isFalse);
+      expect(find.textContaining('Every reading'), findsWidgets);
+
+      // The value axis fits the points on screen, on round numbers.
+      final y = chartData();
+      expect(y.minY, isNotNull);
+      expect(y.maxY, greaterThan(y.minY));
+
+      // Earlier moves the window back by half its width.
+      final beforePan = chartData();
+      await tester.tap(find.byTooltip('Earlier'));
+      await tester.pump();
+      final panned = chartData();
+      expect(panned.maxX - panned.minX, closeTo(span, 1));
+      expect(panned.minX, lessThan(beforePan.minX));
+
+      // Reset shows everything again.
+      await tester.tap(find.byTooltip('Show the whole range'));
+      await tester.pumpAndSettle();
+      final reset = chartData();
+      expect(reset.maxX - reset.minX, closeTo(wholeSpan.inMinutes, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'pinching with two fingers zooms; dragging with the mouse moves',
+    (tester) async {
+      _size(tester, 1280, 900);
+      final api = FakeApi();
+      await tester.pumpWidget(
+        await _app(
+          GraphsScreen(api: api),
+          prefs: await _prefs(),
+          api: api,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Emek Zvulun a'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      LineChartData chartData() =>
+          tester.widget<LineChart>(find.byType(LineChart)).data;
+      final whole = chartData().maxX - chartData().minX;
+      final c = tester.getRect(find.byType(LineChart)).center;
+
+      final a = await tester.startGesture(c - const Offset(50, 0), pointer: 1);
+      final b = await tester.startGesture(c + const Offset(50, 0), pointer: 2);
+      for (var i = 1; i <= 10; i++) {
+        await a.moveTo(c - Offset(50.0 + i * 15, 0));
+        await b.moveTo(c + Offset(50.0 + i * 15, 0));
+        await tester.pump();
+      }
+      await a.up();
+      await b.up();
+      await tester.pump();
+      final pinched = chartData();
+      expect(pinched.maxX - pinched.minX, lessThan(whole * 0.5));
+      expect(tester.takeException(), isNull);
+
+      // Dragging right with the mouse shows earlier times.
+      final mouse = await tester.startGesture(
+        c,
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryMouseButton,
+      );
+      await mouse.moveBy(const Offset(200, 0));
+      await tester.pump();
+      await mouse.up();
+      await tester.pump();
+      final dragged = chartData();
+      expect(dragged.minX, lessThan(pinched.minX));
+      expect(
+        dragged.maxX - dragged.minX,
+        closeTo(pinched.maxX - pinched.minX, 1),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );

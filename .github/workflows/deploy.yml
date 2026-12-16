@@ -1,0 +1,139 @@
+name: Deploy
+
+# Deploys main to the server after CI passes on it (so after every merge), or
+# by hand: Actions → Deploy → Run workflow.
+#
+# Off until the server exists: set the repository variable DEPLOY_ENABLED to
+# true (GO_LIVE_GUIDE.md step 11 lists every variable and secret).
+#
+# Safety, in order:
+#   - CI already passed on this commit, including the production-stack job;
+#   - the server copies its database before anything changes;
+#   - the server checks the new version itself, and goes back if it fails;
+#   - this workflow then checks the live site from outside; if that fails it
+#     asks the server to go back, and the run fails (GitHub emails about it).
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit to deploy (empty: the newest on the branch chosen above). It must be on main."
+        required: false
+        default: ""
+
+# One deploy at a time; a newer one waits instead of cancelling a running one.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-web:
+    if: >-
+      vars.DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.event.workflow_run.head_sha || github.sha }}
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.38.5"
+          channel: stable
+          cache: true
+      - name: Build settings (from the repository's variables and secrets)
+        env:
+          DOMAIN: ${{ vars.DOMAIN }}
+          MAPTILER_KEY: ${{ secrets.MAPTILER_WEB_KEY }}
+          ORG_NAME: ${{ vars.ORG_NAME }}
+          CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
+          POSTAL_ADDRESS: ${{ vars.POSTAL_ADDRESS }}
+          ACCESSIBILITY_COORDINATOR: ${{ vars.ACCESSIBILITY_COORDINATOR }}
+          ACCESSIBILITY_EMAIL: ${{ vars.ACCESSIBILITY_EMAIL }}
+          LEGAL_VENUE: ${{ vars.LEGAL_VENUE }}
+        run: |
+          [ -n "$DOMAIN" ] || { echo "Set the repository variable DOMAIN"; exit 1; }
+          [ -n "$MAPTILER_KEY" ] || { echo "Set the repository secret MAPTILER_WEB_KEY"; exit 1; }
+          # jq writes the values as JSON strings, whatever characters they hold.
+          jq -n --arg api "https://$DOMAIN" '{API_BASE_URL: $api,
+              MAPTILER_KEY: env.MAPTILER_KEY, ORG_NAME: env.ORG_NAME,
+              CONTACT_EMAIL: env.CONTACT_EMAIL, POSTAL_ADDRESS: env.POSTAL_ADDRESS,
+              ACCESSIBILITY_COORDINATOR: env.ACCESSIBILITY_COORDINATOR,
+              ACCESSIBILITY_EMAIL: env.ACCESSIBILITY_EMAIL, LEGAL_VENUE: env.LEGAL_VENUE}
+            | with_entries(select(.value != null and .value != ""))' > "$RUNNER_TEMP/defines.json"
+      - name: Build the web app
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter build web --release --no-web-resources-cdn --dart-define-from-file="$RUNNER_TEMP/defines.json"
+          rm "$RUNNER_TEMP/defines.json"
+      - name: Compress and pack
+        run: |
+          sudo apt-get install -y -q brotli >/dev/null
+          deploy/precompress.sh mobile/build/web
+          tar -czf web.tar.gz -C mobile/build/web .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-${{ steps.sha.outputs.sha }}
+          path: web.tar.gz
+          retention-days: 7
+
+  deploy:
+    needs: build-web
+    runs-on: ubuntu-latest
+    # Settings → Environments → production can add a required reviewer or a
+    # wait timer later, without changing this file.
+    environment:
+      name: production
+      url: https://${{ vars.DOMAIN }}
+    env:
+      SHA: ${{ needs.build-web.outputs.sha }}
+      HOST: ${{ vars.DEPLOY_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build-web.outputs.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-${{ needs.build-web.outputs.sha }}
+      - name: SSH key (it can only run deploy/ssh-gate.sh on the server)
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          [ -n "$HOST" ] && [ -n "$KEY" ] && [ -n "$KNOWN_HOSTS" ] \
+            || { echo "Set DEPLOY_HOST and DEPLOY_KNOWN_HOSTS (variables) and DEPLOY_SSH_KEY (secret)"; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Upload the web app
+        run: ssh -i ~/.ssh/deploy -o BatchMode=yes "air@$HOST" "upload $SHA" < web.tar.gz
+      - name: Deploy (the server backs up, checks, and goes back by itself on failure)
+        run: ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 "air@$HOST" "deploy $SHA"
+      - name: Check the live site from outside
+        id: outside
+        run: deploy/smoke-test.sh "https://${{ vars.DOMAIN }}" --timeout 90
+      - name: Go back if the outside check failed
+        if: failure() && steps.outside.outcome == 'failure'
+        run: |
+          ssh -i ~/.ssh/deploy -o BatchMode=yes "air@$HOST" rollback
+          echo "::error::The new version failed the outside check; the previous version is back."
+      - name: Status
+        if: always()
+        run: ssh -i ~/.ssh/deploy -o BatchMode=yes "air@$HOST" status || true
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/deploy

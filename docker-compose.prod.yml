@@ -3,7 +3,10 @@
 #
 #   cp .env.prod.example .env.prod   # fill in every value
 #   deploy/build-web.sh --dart-define=API_BASE_URL=https://<your domain> --dart-define=MAPTILER_KEY=<web map key>
-#   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#   docker compose -p air -f docker-compose.prod.yml --env-file .env.prod up -d --build
+#
+# On the server, deploy/deploy.sh does all of this (GitHub runs it on every
+# merge): it backs up the database first and goes back by itself on failure.
 #
 # Caddy serves the web app and proxies /api to the API, and obtains HTTPS
 # certificates automatically (point the domain's DNS at the server and open
@@ -100,7 +103,9 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env.prod}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./mobile/build/web:/srv/web:ro
+      # web/current points at the web build being served (web/releases/<version>);
+      # deploy.sh switches it in one step, so a deploy never shows a half-copied app.
+      - ./web:/srv/site:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

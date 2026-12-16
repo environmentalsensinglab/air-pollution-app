@@ -1,0 +1,4 @@
+# SC2016: the deploy scripts pass commands like 'pg_dump -U "$POSTGRES_USER"'
+# to a container's shell in single quotes on purpose: the names must expand
+# inside the container (where they are set), not on the server.
+disable=SC2016
