@@ -2,12 +2,15 @@ from typing import List, Annotated, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from uuid import UUID
 from datetime import datetime
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+import hashlib
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.cache import cache
 from app.core.database import get_session
-from app.core.http_cache import encode
+from app.core.http_cache import encode, json_response
 from app.dependencies import get_reading_repository, get_visible_sensor_ids
 from app.models.polling import PollingBox
 from app.models.sensor import Sensor
@@ -27,9 +30,26 @@ PUBLIC_AGGREGATE_FIELDS = (
 )
 MAX_SENSORS_PER_REQUEST = 40
 
+# Hourly and daily averages are what the Home tab asks for each time it opens
+# ("this hour on other days" over 30 days). Many visitors near the same place
+# send the same request (the app rounds the range to whole hours), so the
+# answer is kept briefly: no longer than one poll interval, so a new reading
+# shows up in the current hour within minutes.
+CACHED_BUCKETS = ("1h", "1d")
+AGGREGATE_TTL_SECONDS = 300
+
+
+def aggregate_cache_key(ids, start, end, bucket, tz, fields) -> str:
+    raw = "|".join([
+        ",".join(sorted(str(i) for i in ids)),
+        start.isoformat(), end.isoformat(), bucket, tz, ",".join(fields),
+    ])
+    return "agg:v1:" + hashlib.blake2b(raw.encode(), digest_size=16).hexdigest()
+
 
 @router.get("/aggregate")
 async def get_aggregated_readings(
+    request: Request,
     start: datetime = Query(..., description="Start of the range (ISO 8601, inclusive)"),
     end: datetime = Query(..., description="End of the range (ISO 8601, exclusive)"),
     sensor_ids: Optional[str] = Query(None, description="Comma-separated sensor ids"),
@@ -107,6 +127,13 @@ async def get_aggregated_readings(
     if not ids:
         raise HTTPException(404, "No visible sensors in this request")
 
+    key = None
+    if chosen in CACHED_BUCKETS:
+        key = aggregate_cache_key(ids, start, end, chosen, tz, wanted)
+        stored = await cache.get(key)
+        if isinstance(stored, str):
+            return json_response(request, stored)
+
     rows = await repo.aggregate_for_sensors(ids, start, end, chosen, tz)
 
     series: dict = {}
@@ -135,11 +162,14 @@ async def get_aggregated_readings(
     series = {sid: {k: v for k, v in cols.items() if k in keep} for sid, cols in series.items()}
     # Encoded directly: these are plain lists of numbers, and FastAPI's generic
     # encoder spent more time walking them than the query took.
-    return Response(content=encode({
+    body = encode({
         "start": start.isoformat(),
         "end": end.isoformat(),
         "bucket": chosen,
         "tz": tz,
         "fields": wanted,
         "series": series,
-    }), media_type="application/json")
+    })
+    if key is not None:
+        await cache.set(key, body, AGGREGATE_TTL_SECONDS)
+    return json_response(request, body)

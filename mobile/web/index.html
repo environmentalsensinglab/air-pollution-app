@@ -18,18 +18,23 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <!-- Phone screens: no zoomed-out desktop layout, and the page may draw
+       under the iPhone notch (the app keeps its content in the safe area). -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Real-time air quality map from community PurpleAir sensors.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Air Quality">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/Icon-180.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <meta name="theme-color" content="#12805C">
+  <meta name="theme-color" content="#F5F2EA" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#151A17" media="(prefers-color-scheme: dark)">
 
   <title>Air Quality Monitor</title>
   <link rel="manifest" href="manifest.json">
@@ -40,6 +45,13 @@
        first Flutter frame. Without it, slow connections see a blank page. -->
   <style>
     body { margin: 0; background: #F5F2EA; }
+    /* The app sets <html dir="rtl"> in Hebrew (for screen readers, spell-check
+       and translation). Flutter places its accessibility nodes with absolute
+       offsets from the left, so inside an RTL page they were pushed a screen
+       width to the right: a screen reader's finger found nothing where the
+       buttons are. Flutter's own view stays left-to-right; Flutter mirrors
+       the Hebrew layout itself. */
+    flutter-view { direction: ltr; }
     #loading {
       position: fixed; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 24px;
@@ -61,6 +73,17 @@
     <div class="spinner"></div>
   </div>
   <script>
+    // Chrome and Edge offer to install the app with this event. Keep the
+    // offer so the app's own "Install" button can open the browser's dialog
+    // at the right moment (lib/core/utils/browser_web.dart).
+    window.airInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      window.airInstallPrompt = e;
+    });
+    window.addEventListener('appinstalled', function () {
+      window.airInstallPrompt = null;
+    });
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('loading');
       if (el) el.remove();

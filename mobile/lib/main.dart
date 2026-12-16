@@ -8,11 +8,13 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
+import 'package:mobile/core/providers/home_place.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/screens/account/link_password_screen.dart';
 import 'package:mobile/screens/home_screen.dart';
 import 'package:mobile/screens/legal_screen.dart';
+import 'package:mobile/widgets/install_guide.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +43,10 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => SensorProvider()),
         ChangeNotifierProvider(create: (_) => LocationSearchProvider()),
         ChangeNotifierProvider(create: (_) => MapViewProvider()),
+        // The Home tab's place and the install banner: both kept on the
+        // device only.
+        ChangeNotifierProvider(create: (_) => HomePlaceProvider(prefs)),
+        ChangeNotifierProvider(create: (_) => InstallHint(prefs)),
         // Staff and researcher login; a login from this browser tab is
         // brought back after a page reload.
         ChangeNotifierProvider(create: (_) => AuthProvider()..restore()),

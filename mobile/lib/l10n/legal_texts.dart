@@ -24,7 +24,7 @@ class LegalDocument {
 }
 
 /// "13 December 2026" / "13 בדצמבר 2026". Bump when any text below changes.
-String _updated(bool he) => he ? '13 בדצמבר 2026' : '13 December 2026';
+String _updated(bool he) => he ? '16 בדצמבר 2026' : '16 December 2026';
 
 class _Org {
   _Org(this.he, OrganizationInfo o)
@@ -67,7 +67,7 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
       LegalSection('התמצית', bullets: [
         'אין צורך בהרשמה או בהתחברות כדי להשתמש בנתונים.',
         'אין פרסומות, אין כלי ניתוח התנהגות, אין מעקב ואין עוגיות (cookies).',
-        'האפליקציה אינה מבקשת את מיקום המכשיר שלכם.',
+        'האפליקציה קוראת את מיקום המכשיר רק אם הקשתם על "שימוש במיקום שלי" בלשונית "בית": פעם אחת, באותו רגע, והיא שומרת אותו רק במכשיר שלכם. הוא לעולם לא נשלח אלינו.',
         'איננו מוכרים מידע ואיננו מעבירים אותו לצרכים שיווקיים.',
       ]),
       LegalSection('איזה מידע נאסף ולמה', bullets: [
@@ -75,7 +75,8 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
         'אבטחה: כאשר בקשה נחסמת כחשודה, השרת רושם את כתובת ה-IP וסוג הדפדפן לצורך הגנה על השירות. כדי להגביל ניסיונות חוזרים של התחברות ואיפוס סיסמה, השרת סופר בקשות לפי צורה מוצפנת של כתובת ה-IP וכתובת הדוא״ל (גיבוב עם מפתח, לא הכתובת עצמה), שנמחקת אוטומטית תוך שעה לכל היותר.',
         'חיפוש מקום: הטקסט שהקלדתם נשלח לשרת שלנו ומשם לשירות MapTiler כדי להציע מקומות. איננו שומרים אותו ביומן. תוצאות החיפוש נשמרות בזיכרון זמני עד 24 שעות, ללא קשר אליכם.',
         'מפה: אריחי המפה נטענים ישירות מ-MapTiler (על בסיס נתוני OpenStreetMap). לכן MapTiler מקבלת את כתובת ה-IP שלכם ואת האזור שאתם צופים בו, בכפוף למדיניות הפרטיות שלה.',
-        'במכשיר שלכם: נשמרת העדפת השפה (אחסון מקומי). מי שמתחבר לחשבון צוות או חוקר באתר, ההתחברות נשמרת בלשונית הדפדפן (אחסון הפעלה) עד להתנתקות או לסגירת הלשונית; באפליקציות לטלפון היא נשמרת רק כל עוד האפליקציה פתוחה. ללא עוגיות.',
+        'המקום שלכם בלשונית "בית": המקום שבחרתם (נקודה לפי המיקום שלכם, חיפוש או המפה, מעוגלת לכ-10 מטרים כשמדובר במיקום, או חיישן אחד) נשמר רק במכשיר שלכם. כדי להציג את איכות האוויר שם, האפליקציה מבקשת מהשרת שלנו את המדידות של החיישנים הקרובים אליו, לפי המזהים שלהם, ומבצעת את החישוב בעצמה; המקום עצמו אינו נשלח. השרת שומר את המדידות הממוצעות האלה בזיכרון זמני עד 5 דקות, ללא קשר אליכם. אפשר לשנות את המקום או למחוק אותו בכל עת ("בית" ואז "שינוי").',
+        'במכשיר שלכם: נשמרים העדפת השפה, המקום שלכם בלשונית "בית", והאם הסתרתם את ההצעה להוסיף את האפליקציה למסך הבית (אחסון מקומי). מי שמתחבר לחשבון צוות או חוקר באתר, ההתחברות נשמרת בלשונית הדפדפן (אחסון הפעלה) עד להתנתקות או לסגירת הלשונית; באפליקציות לטלפון היא נשמרת רק כל עוד האפליקציה פתוחה. ללא עוגיות.',
         'נתוני החיישנים: המדידות מגיעות מחיישני PurpleAir ציבוריים בחוץ שבעליהם בחרו לפרסם את מיקומם. איננו מציגים פרטים אישיים של בעלי החיישנים. מי שמעוניין שחיישן יוסר מהתצוגה מוזמן לפנות אלינו.',
       ]),
       LegalSection('חשבונות צוות וחוקרים', paragraphs: [
@@ -94,7 +95,8 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
       LegalSection('כמה זמן נשמר מידע', bullets: [
         'מדידות החיישנים: עד 365 ימים (ניתן להגדרה על ידי המנהלים).',
         'יומני השרת: מתחלפים אוטומטית ונשמרים תקופה של שבועות בודדים.',
-        'מטמון החיפוש: עד 24 שעות.',
+        'מטמון החיפוש: עד 24 שעות. מטמון המדידות הממוצעות של לשונית "בית": עד 5 דקות.',
+        'המקום שלכם בלשונית "בית": במכשיר שלכם בלבד, עד שתשנו או תמחקו אותו, או תנקו את נתוני האתר בדפדפן.',
         'חשבונות צוות וחוקרים: עד להסרתם.',
         'רשומות חיבור: נמחקות 30 ימים לאחר סיומן. קישורי הזמנה ואיפוס וקודי אישור: נמחקים 7 ימים לאחר השימוש בהם או פקיעתם.',
         'יומן הפעילות: עד שנה.',
@@ -121,7 +123,7 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
     LegalSection('In short', bullets: [
       'You do not need to register or log in to use the data.',
       'There are no ads, no analytics, no tracking and no cookies.',
-      'The app never asks for your device location.',
+      'The app reads your device location only if you tap "Use my location" on the Home tab: once, at that moment, and it keeps it only on your device. It is never sent to us.',
       'We do not sell information or use it for marketing.',
     ]),
     LegalSection('What is collected, and why', bullets: [
@@ -129,7 +131,8 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
       'Security: when a request is blocked as suspicious, the server records the IP address and browser type to protect the service. To limit repeated login and password-reset attempts, the server counts requests under a scrambled form of the IP address and email address (a keyed hash, not the address itself), which is deleted automatically within an hour.',
       'Place search: the text you type is sent to our server and from there to the MapTiler service to suggest places. We do not write it to any log. Search results are kept in a temporary cache for up to 24 hours, not linked to you.',
       'Map: map tiles are loaded directly from MapTiler (using OpenStreetMap data). MapTiler therefore receives your IP address and the area you are viewing, under its own privacy policy.',
-      'On your device: your language choice is stored (local storage). If you log in to a staff or researcher account on the website, the login is kept in that browser tab (session storage) until you log out or close the tab; the phone apps keep it only while they are open. No cookies.',
+      'Your place on the Home tab: the place you choose (a point from your location, a search or the map, rounded to about 10 metres for a location, or one sensor) is saved only on your device. To show the air there, the app asks our server for the readings of the sensors nearest to it, by their ids, and does the calculation itself; the place is not sent. The server keeps these averaged readings in a temporary cache for up to 5 minutes, not linked to you. You can change or forget the place at any time (Home, then Change).',
+      'On your device: your language choice, your Home place, and whether you hid the "add to home screen" banner are stored (local storage). If you log in to a staff or researcher account on the website, the login is kept in that browser tab (session storage) until you log out or close the tab; the phone apps keep it only while they are open. No cookies.',
       'Sensor data: measurements come from public outdoor PurpleAir sensors whose owners chose to publish their location. We do not show any personal details of the sensor owners. If you want a sensor removed from this display, contact us.',
     ]),
     LegalSection('Staff and researcher accounts', paragraphs: [
@@ -148,7 +151,8 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
     LegalSection('How long information is kept', bullets: [
       'Sensor measurements: up to 365 days (an administrator can change this).',
       'Server logs: rotate automatically and are kept for a few weeks at most.',
-      'Search cache: up to 24 hours.',
+      'Search cache: up to 24 hours. Cache of averaged readings for the Home tab: up to 5 minutes.',
+      'Your Home place: on your device only, until you change or forget it, or clear the browser\'s site data.',
       'Staff and researcher accounts: until removed.',
       'Login sessions: deleted 30 days after they end. Invitation and reset links and confirmation codes: deleted 7 days after they are used or expire.',
       'Activity log: up to one year.',
@@ -264,7 +268,7 @@ LegalDocument accessibilityStatement(String lang, OrganizationInfo info) {
         'כל מידע המפה זמין גם בלשוניות "חיישנים" ו-"טבלה", שאינן תלויות במפה.',
       ]),
       LegalSection('מגבלות ידועות', bullets: [
-        'המפה האינטראקטיבית אינה מתאימה להפעלה מלאה במקלדת או בקורא מסך. השתמשו בלשונית "חיישנים" או "טבלה", שמציגות את אותם נתונים.',
+        'המפה האינטראקטיבית אינה מתאימה להפעלה מלאה במקלדת או בקורא מסך. השתמשו בלשונית "טבלה" (מצב "נוכחי"), שמציגה את אותם נתונים. גם בחירת מקום על המפה בלשונית "בית" דורשת עכבר או מגע; אפשר לבחור מקום בחיפוש, לפי המיקום שלכם או לפי חיישן.',
         'שכבת הצבע המשוערכת על המפה היא ויזואלית בלבד. ערכי החיישנים עצמם נגישים בטקסט.',
         'אריחי המפה מגיעים מספק חיצוני ותוויות הרחובות בהם אינן נגישות לקורא מסך.',
         'הגרפים הם ויזואליים. הנתונים שמאחוריהם זמינים בלשונית "טבלה".',
@@ -290,7 +294,7 @@ LegalDocument accessibilityStatement(String lang, OrganizationInfo info) {
       'Everything shown on the map is also available in the Sensors and Table tabs, which do not depend on the map.',
     ]),
     LegalSection('Known limitations', bullets: [
-      'The interactive map cannot be fully operated with a keyboard or a screen reader. Use the Sensors or Table tab, which show the same data.',
+      'The interactive map cannot be fully operated with a keyboard or a screen reader. Use the Table tab (Current), which shows the same data. Choosing a place on the map on the Home tab also needs a mouse or touch; a place can be chosen by search, by your location or by sensor instead.',
       'The interpolated color layer on the map is visual only. The sensor values themselves are available as text.',
       'Map tiles come from an outside provider and the street names in them are not available to screen readers.',
       'Graphs are visual. The data behind them is in the Table tab.',

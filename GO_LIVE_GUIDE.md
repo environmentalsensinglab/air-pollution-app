@@ -26,7 +26,7 @@ For the background behind a step (options compared, prices, legal notes), follow
 | The password manager's own master password | Each person's memory, plus a sealed paper copy kept by the supervisor | Without it nobody can open the vault |
 | Lab Google backup codes | Printed and kept by the supervisor, **and** in the vault | Needed if both phones are lost |
 | Server settings: database and Redis passwords, `SECRET_KEY`, `DATA_ENCRYPTION_KEYS`, email App Password, MapTiler server key | `/opt/air/.env.prod` **on the server only** (readable by its owner only), and a copy in the vault as a secure note | Created on the server in step 9; never sent anywhere else |
-| The PurpleAir key in use | **Inside the app**: Admin → PurpleAir keys, stored encrypted in the database | The vault keeps a copy. `.env.prod` holds a fallback |
+| The PurpleAir key in use | **Inside the app**: Research → Admin options → PurpleAir keys, stored encrypted in the database | The vault keeps a copy. `.env.prod` holds a fallback |
 | Backblaze key for backups | A file on the server used by the backup script, and the vault | Limited to the one backup bucket |
 | The MapTiler **web** key | **Not a secret.** Every visitor's browser sees it, so it is locked to your domain in MapTiler instead | Goes into the web build. Never written in the code (the repository is public) |
 | Your SSH key (to log in to the server) | Your own computer only, with a passphrase | Only its public half goes on the server |
@@ -296,20 +296,20 @@ There is no sign-up page. The first admin is created on the server, and everyone
    ```
 
    It asks for a password (at least 10 characters). Generate one in the vault and keep it there.
-2. **Log in** at `https://<domain>` with the lab account. The **Admin** tab appears.
-3. **Admin → PurpleAir keys:** add the lab's READ key with "Use it now" ticked. The app checks it with PurpleAir and stores it encrypted.
-4. **Admin → Polling areas:**
+2. **Log in** at `https://<domain>` with the lab account. The **Research** tab appears, with **Admin options** at its top.
+3. **Research → Admin options → PurpleAir keys:** add the lab's READ key with "Use it now" ticked. The app checks it with PurpleAir and stores it encrypted.
+4. **Research → Admin options → Polling areas:**
    - Check that the Modiin area is there.
    - To add an area, search for the place on the map, then use its outline or tap two corners.
    - Press **check sensors and cost** before saving.
-5. **Admin → Settings:** confirm the polling interval (5 minutes) and retention (365 days).
-6. **Admin → Users → Invite:**
+5. **Research → Admin options → Settings:** confirm the polling interval (5 minutes) and retention (365 days).
+6. **Research → Admin options → Users → Invite:**
    - Invite the supervisor as **Administrator** (step 1.6).
    - Then invite the researchers as **Researcher**.
 
    Each person gets an email with a link valid for 72 hours.
 7. **Test the email:** invite a spare address of your own and check that the email arrives. If it doesn't, look in spam, then check the `SMTP_*` settings and the API log (`docker compose -f docker-compose.prod.yml logs api`).
-8. **Admin → System status:** everything is green, and PurpleAir points are shown.
+8. **Research → Admin options → System status:** everything is green, and PurpleAir points are shown.
 
 **Done when:** two admins can log in, a researcher accepted an invitation, and the status page is all normal.
 

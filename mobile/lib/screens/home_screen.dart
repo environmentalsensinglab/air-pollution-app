@@ -1,6 +1,6 @@
-// Home Screen - Main navigation with tabs for Map, Sensors, Table, Graphs,
-// Research (logged-in researchers and administrators), Admin (administrators)
-// and About
+// The app's tabs: Home, Map, Table, Graphs, Research (logged-in researchers
+// and administrators; administrators open the admin pages from it) and About.
+// At most six, so they fit a phone's bottom bar; wide screens get a side rail.
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,13 +8,12 @@ import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/services/polling_service.dart';
 import 'package:mobile/l10n/app_localizations.dart';
+import 'package:mobile/screens/dashboard_screen.dart';
 import 'package:mobile/screens/map_screen.dart';
-import 'package:mobile/screens/sensor_list_screen.dart';
 import 'package:mobile/screens/table_screen.dart';
 import 'package:mobile/screens/graphs_screen.dart';
 import 'package:mobile/screens/about_screen.dart';
 import 'package:mobile/screens/research_screen.dart';
-import 'package:mobile/screens/admin/admin_home_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({Key? key}) : super(key: key);
@@ -60,35 +59,64 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final t = AppLocalizations.of(context);
     final role = context.select<AuthProvider, String?>((a) => a.isLoggedIn ? a.account?.role : null);
     final research = role == 'researcher' || role == 'admin';
-    final admin = role == 'admin';
-    final tabs = <(Widget, BottomNavigationBarItem)>[
-      (const MapScreen(), BottomNavigationBarItem(icon: const Icon(Icons.map), label: t.navMap)),
-      (const SensorListScreen(),
-          BottomNavigationBarItem(icon: const Icon(Icons.sensors), label: t.navList)),
-      (const TableScreen(),
-          BottomNavigationBarItem(icon: const Icon(Icons.table_chart), label: t.navTable)),
-      (const GraphsScreen(),
-          BottomNavigationBarItem(icon: const Icon(Icons.show_chart), label: t.navGraphs)),
+    final tabs = <(Widget, IconData, IconData, String)>[
+      (const DashboardScreen(), Icons.home_outlined, Icons.home, t.navHome),
+      (const MapScreen(), Icons.map_outlined, Icons.map, t.navMap),
+      (const TableScreen(), Icons.table_chart_outlined, Icons.table_chart, t.navTable),
+      (const GraphsScreen(), Icons.show_chart, Icons.show_chart, t.navGraphs),
       if (research)
-        (const ResearchScreen(),
-            BottomNavigationBarItem(icon: const Icon(Icons.science_outlined), label: t.navResearch)),
-      if (admin)
-        (const AdminHomeScreen(),
-            BottomNavigationBarItem(icon: const Icon(Icons.admin_panel_settings_outlined), label: t.navAdmin)),
-      (const AboutScreen(), BottomNavigationBarItem(icon: const Icon(Icons.info), label: t.navAbout)),
+        (const ResearchScreen(), Icons.science_outlined, Icons.science, t.navResearch),
+      (const AboutScreen(), Icons.info_outline, Icons.info, t.navAbout),
     ];
     // After logging out on the Research tab, land on About (now one to the left).
     final index = _selectedIndex.clamp(0, tabs.length - 1);
+    final body = IndexedStack(
+      index: index,
+      children: [for (final tab in tabs) tab.$1],
+    );
+    void select(int i) => setState(() => _selectedIndex = i);
+    // Tablets in landscape and computers: a rail at the side leaves the
+    // height to the content.
+    if (MediaQuery.sizeOf(context).width >= 840) {
+      return Scaffold(
+        body: Row(
+          children: [
+            SafeArea(
+              right: false,
+              child: NavigationRail(
+                selectedIndex: index,
+                onDestinationSelected: select,
+                labelType: NavigationRailLabelType.all,
+                destinations: [
+                  for (final tab in tabs)
+                    NavigationRailDestination(
+                      icon: Icon(tab.$2),
+                      selectedIcon: Icon(tab.$3),
+                      label: Text(tab.$4),
+                    ),
+                ],
+              ),
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(child: body),
+          ],
+        ),
+      );
+    }
     return Scaffold(
-      body: IndexedStack(
-        index: index,
-        children: [for (final tab in tabs) tab.$1],
-      ),
+      body: body,
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: index,
         type: BottomNavigationBarType.fixed,
-        onTap: (i) => setState(() => _selectedIndex = i),
-        items: [for (final tab in tabs) tab.$2],
+        onTap: select,
+        items: [
+          for (final tab in tabs)
+            BottomNavigationBarItem(
+              icon: Icon(tab.$2),
+              activeIcon: Icon(tab.$3),
+              label: tab.$4,
+            ),
+        ],
       ),
     );
   }

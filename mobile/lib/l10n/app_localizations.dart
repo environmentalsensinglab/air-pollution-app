@@ -476,6 +476,93 @@ class AppLocalizations {
       'audit_setting_changed': 'Setting changed',
       'audit_research_export': 'Research data downloaded',
       'audit_research_script': 'Download script requested',
+      'navHome': 'Home',
+      'homeTitle': 'Air quality near you',
+      'homeChange': 'Change',
+      'homeEstimated': 'Estimated from the {n} nearest sensors',
+      'homeOneSensor': 'From this sensor',
+      'homeNoCurrent': 'No working sensor nearby right now. The history below is still measured data.',
+      'homeLoading': 'Loading the latest readings…',
+      'homeTodaySoFar': 'Today so far',
+      'homeTodayAqi': 'Today so far: AQI {aqi}',
+      'homeTodayEmpty': 'No readings yet today.',
+      'homeHistoryFailed': 'Couldn\'t load the history. Pull down to try again.',
+      'hourCardTitle': 'This hour on other days',
+      'hourCardSentence': 'Between {from} and {to} over the past {n} days, the average AQI here was {aqi}.',
+      'hourCardDaySentence': 'On {day} between {from} and {to}, the AQI here was {aqi}.',
+      'hourCardNoDay': 'No readings on {day} between {from} and {to}.',
+      'hourCardNoAverage': 'No readings between {from} and {to} on these days.',
+      'hourCardLeftOut': 'Days left out of the average: {n}',
+      'hourCardEmpty': 'There is not enough history here yet. Come back after a day of readings.',
+      'hourCardMeasured': 'Measured values only, no forecast.',
+      'hourCardTapHint': 'Tap a day to leave it out of the average, or to bring it back.',
+      'hourCardHour': 'Hour',
+      'pastDays': 'Past {n} days',
+      'pickDay': 'Pick a day',
+      'backToDays': 'Back to the past days',
+      'unusualHint': '{day} looks unusual. Leave it out of the average?',
+      'leaveOut': 'Leave out',
+      'dayLeftOut': 'left out of the average',
+      'dayNoData': 'no readings',
+      'nearestSensors': 'Nearest sensors',
+      'unitKm': 'km',
+      'unitM': 'm',
+      'choosePlaceTitle': 'Where should we show the air for?',
+      'choosePlaceBody': 'Choose your home, work or any place you care about. We estimate the air there from the nearest sensors.',
+      'useMyLocation': 'Use my location',
+      'searchPlace': 'Search for a place',
+      'pickOnMap': 'Choose on the map',
+      'followSensor': 'Follow one sensor',
+      'placePrivacyNote': 'Your place is saved only on this device. It is never sent to our server: the app asks the server for the readings of the nearest sensors and works out the estimate itself.',
+      'skipWholeArea': 'Skip, show the whole area',
+      'locationOnceNote': 'We read your location once, now, and save that spot on this device. The app does not follow you: if you move, choose again.',
+      'locationReading': 'Finding your location…',
+      'locOutside': 'We don\'t have sensors at your location yet. We currently cover: {areas}. Please choose a place inside one of them.',
+      'placeOutside': 'We don\'t have sensors at this place yet. We currently cover: {areas}.',
+      'locDenied': 'Location permission was refused. You can allow it in the browser settings, or choose another option.',
+      'locUnavailable': 'Your location couldn\'t be found. Try again or choose another option.',
+      'locUnsupported': 'This browser can\'t share a location here. Please choose another option.',
+      'myLocationLabel': 'My location (saved once)',
+      'mapPickTitle': 'Choose on the map',
+      'mapPickHint': 'Move the map so the pin sits on your place.',
+      'mapPickUse': 'Use this place',
+      'mapPickLabel': 'Place on the map',
+      'cityLabel': 'City',
+      'forgetPlace': 'Forget this place',
+      'wholeArea': '{area}, whole area',
+      'installBannerTitle': 'Add this app to your home screen',
+      'installButton': 'Install',
+      'installHide': 'Hide',
+      'installTitle': 'Add to home screen',
+      'installIntro': 'It opens full screen like any app, with nothing to download from a store.',
+      'installWhichDevice': 'Which device are you using?',
+      'installWhichBrowser': 'Which browser?',
+      'deviceIphone': 'iPhone or iPad',
+      'deviceAndroid': 'Android',
+      'deviceOther': 'Computer or other',
+      'browserOther': 'Other',
+      'installNow': 'Install now',
+      'installDone': 'Done',
+      'installDontShow': 'Don\'t show again',
+      'iosSafari1': 'Tap Share (the square with an arrow): at the bottom of the screen on iPhone, at the top on iPad.',
+      'iosSafari2': 'Scroll down and tap Add to Home Screen.',
+      'iosAdd': 'Tap Add at the top.',
+      'iosChrome1': 'Tap Share at the right of the address bar.',
+      'iosChrome2': 'Tap Add to Home Screen (if it is not there, tap More first).',
+      'iosOther': 'Most browsers on iPhone can do it from Share, then Add to Home Screen. If yours cannot, open this page in Safari.',
+      'androidReady': 'Your browser can install it directly: tap Install now, then confirm.',
+      'androidChrome1': 'Tap the menu (three dots) at the top right.',
+      'androidChrome2': 'Tap Add to Home screen or Install app.',
+      'androidChrome3': 'Tap Install (or Add) to confirm.',
+      'androidOther1': 'Open the browser menu.',
+      'androidOther2': 'Look for Add to Home screen, Install or Add page to, then Home screen.',
+      'androidOther3': 'If it isn\'t there, open this page in Chrome.',
+      'androidSafari': 'Safari is not available on Android. Use the steps for Chrome or for your browser.',
+      'desktopChrome': 'In Chrome or Edge, click the install icon at the right end of the address bar, then Install.',
+      'desktopSafari': 'In Safari on a Mac, choose File, then Add to Dock.',
+      'desktopOther': 'Your browser may not install web apps. Chrome, Edge and Safari can, or you can bookmark this page.',
+      'adminOptions': 'Admin options',
+      'adminOptionsHint': 'Users, keys, areas, sensors, settings and status',
     },
     'he': {
       'appTitle': 'איכות אוויר',
@@ -928,6 +1015,93 @@ class AppLocalizations {
       'audit_setting_changed': 'הגדרה שונתה',
       'audit_research_export': 'הורדת נתוני מחקר',
       'audit_research_script': 'בקשת סקריפט הורדה',
+      'navHome': 'בית',
+      'homeTitle': 'איכות האוויר לידך',
+      'homeChange': 'שינוי',
+      'homeEstimated': 'הערכה לפי {n} החיישנים הקרובים',
+      'homeOneSensor': 'לפי החיישן הזה',
+      'homeNoCurrent': 'אין כרגע חיישן פעיל בקרבת המקום. ההיסטוריה למטה היא עדיין נתונים שנמדדו.',
+      'homeLoading': 'טוענים את המדידות האחרונות…',
+      'homeTodaySoFar': 'היום עד עכשיו',
+      'homeTodayAqi': 'היום עד עכשיו: מדד {aqi}',
+      'homeTodayEmpty': 'עדיין אין מדידות היום.',
+      'homeHistoryFailed': 'לא הצלחנו לטעון את ההיסטוריה. משכו למטה כדי לנסות שוב.',
+      'hourCardTitle': 'השעה הזאת בימים אחרים',
+      'hourCardSentence': 'בין {from} ל-{to} ב-{n} הימים האחרונים, מדד איכות האוויר הממוצע כאן היה {aqi}.',
+      'hourCardDaySentence': 'ב{day} בין {from} ל-{to}, מדד איכות האוויר כאן היה {aqi}.',
+      'hourCardNoDay': 'אין מדידות ב{day} בין {from} ל-{to}.',
+      'hourCardNoAverage': 'אין מדידות בין {from} ל-{to} בימים האלה.',
+      'hourCardLeftOut': 'ימים שהושמטו מהממוצע: {n}',
+      'hourCardEmpty': 'עדיין אין כאן מספיק היסטוריה. חזרו אחרי יום של מדידות.',
+      'hourCardMeasured': 'ערכים שנמדדו בלבד, ללא תחזית.',
+      'hourCardTapHint': 'הקישו על יום כדי להשמיט אותו מהממוצע או להחזיר אותו.',
+      'hourCardHour': 'שעה',
+      'pastDays': '{n} הימים האחרונים',
+      'pickDay': 'בחירת יום',
+      'backToDays': 'חזרה לימים האחרונים',
+      'unusualHint': '{day} נראה חריג. להשמיט אותו מהממוצע?',
+      'leaveOut': 'השמטה',
+      'dayLeftOut': 'הושמט מהממוצע',
+      'dayNoData': 'אין מדידות',
+      'nearestSensors': 'החיישנים הקרובים',
+      'unitKm': 'ק״מ',
+      'unitM': 'מ׳',
+      'choosePlaceTitle': 'לאיזה מקום להציג את איכות האוויר?',
+      'choosePlaceBody': 'בחרו את הבית, העבודה או כל מקום שחשוב לכם. נעריך את איכות האוויר שם לפי החיישנים הקרובים.',
+      'useMyLocation': 'שימוש במיקום שלי',
+      'searchPlace': 'חיפוש מקום',
+      'pickOnMap': 'בחירה על המפה',
+      'followSensor': 'מעקב אחרי חיישן אחד',
+      'placePrivacyNote': 'המקום נשמר רק במכשיר הזה. הוא לעולם לא נשלח לשרת שלנו: האפליקציה מבקשת מהשרת את המדידות של החיישנים הקרובים ומחשבת את ההערכה בעצמה.',
+      'skipWholeArea': 'דילוג, הצגת האזור כולו',
+      'locationOnceNote': 'נקרא את המיקום שלכם פעם אחת, עכשיו, ונשמור את הנקודה הזאת במכשיר. האפליקציה לא עוקבת אחריכם: אם עברתם מקום, בחרו שוב.',
+      'locationReading': 'מאתרים את המיקום…',
+      'locOutside': 'עדיין אין לנו חיישנים במיקום שלכם. כרגע אנחנו מכסים את: {areas}. בחרו מקום בתוך אחד מהם.',
+      'placeOutside': 'עדיין אין לנו חיישנים במקום הזה. כרגע אנחנו מכסים את: {areas}.',
+      'locDenied': 'ההרשאה למיקום נדחתה. אפשר לאשר אותה בהגדרות הדפדפן, או לבחור אפשרות אחרת.',
+      'locUnavailable': 'לא הצלחנו לאתר את המיקום. נסו שוב או בחרו אפשרות אחרת.',
+      'locUnsupported': 'הדפדפן הזה לא יכול לשתף מיקום כאן. בחרו אפשרות אחרת.',
+      'myLocationLabel': 'המיקום שלי (נשמר פעם אחת)',
+      'mapPickTitle': 'בחירה על המפה',
+      'mapPickHint': 'הזיזו את המפה כך שהסיכה תהיה על המקום שלכם.',
+      'mapPickUse': 'שימוש במקום הזה',
+      'mapPickLabel': 'מקום על המפה',
+      'cityLabel': 'עיר',
+      'forgetPlace': 'מחיקת המקום',
+      'wholeArea': '{area}, כל האזור',
+      'installBannerTitle': 'הוסיפו את האפליקציה למסך הבית',
+      'installButton': 'התקנה',
+      'installHide': 'הסתרה',
+      'installTitle': 'הוספה למסך הבית',
+      'installIntro': 'היא נפתחת במסך מלא כמו כל אפליקציה, בלי הורדה מחנות.',
+      'installWhichDevice': 'באיזה מכשיר אתם משתמשים?',
+      'installWhichBrowser': 'באיזה דפדפן?',
+      'deviceIphone': 'אייפון או אייפד',
+      'deviceAndroid': 'אנדרואיד',
+      'deviceOther': 'מחשב או אחר',
+      'browserOther': 'אחר',
+      'installNow': 'התקנה עכשיו',
+      'installDone': 'סיום',
+      'installDontShow': 'לא להציג שוב',
+      'iosSafari1': 'הקישו על "שיתוף" (הריבוע עם החץ): בתחתית המסך באייפון, למעלה באייפד.',
+      'iosSafari2': 'גללו למטה והקישו על "הוספה למסך הבית".',
+      'iosAdd': 'הקישו על "הוספה" למעלה.',
+      'iosChrome1': 'הקישו על "שיתוף" בצד שורת הכתובת.',
+      'iosChrome2': 'הקישו על "הוספה למסך הבית" (אם היא לא מופיעה, הקישו קודם על "עוד").',
+      'iosOther': 'ברוב הדפדפנים באייפון אפשר דרך "שיתוף" ואז "הוספה למסך הבית". אם בדפדפן שלכם אין אפשרות כזאת, פתחו את הדף ב-Safari.',
+      'androidReady': 'הדפדפן יכול להתקין ישירות: הקישו על "התקנה עכשיו" ואשרו.',
+      'androidChrome1': 'הקישו על התפריט (שלוש הנקודות) למעלה.',
+      'androidChrome2': 'הקישו על "הוספה למסך הבית" או "התקנת האפליקציה".',
+      'androidChrome3': 'הקישו על "התקנה" (או "הוספה") לאישור.',
+      'androidOther1': 'פתחו את תפריט הדפדפן.',
+      'androidOther2': 'חפשו "הוספה למסך הבית", "התקנה" או "הוסף דף אל" ואז "מסך הבית".',
+      'androidOther3': 'אם האפשרות לא קיימת, פתחו את הדף ב-Chrome.',
+      'androidSafari': 'אין Safari באנדרואיד. השתמשו בשלבים של Chrome או של הדפדפן שלכם.',
+      'desktopChrome': 'ב-Chrome או ב-Edge, לחצו על סמל ההתקנה בקצה שורת הכתובת ואז על "התקנה".',
+      'desktopSafari': 'ב-Safari במק, בחרו "קובץ" ואז "הוספה ל-Dock".',
+      'desktopOther': 'ייתכן שהדפדפן שלכם לא מתקין אפליקציות רשת. Chrome, Edge ו-Safari יכולים, ואפשר גם לשמור את הדף כסימנייה.',
+      'adminOptions': 'אפשרויות ניהול',
+      'adminOptionsHint': 'משתמשים, מפתחות, אזורים, חיישנים, הגדרות ומצב המערכת',
     },
   };
 
@@ -1486,6 +1660,104 @@ class AppLocalizations {
     final days = hours ~/ 24;
     return he ? 'עודכן לפני $days ימים' : 'Updated $days d ago';
   }
+
+
+  // Home tab, home place, install guide (step 5).
+
+  /// [key]'s text with each {name} replaced.
+  String _fmt(String key, Map<String, Object?> params) {
+    var text = _t(key);
+    params.forEach((k, v) => text = text.replaceAll('{$k}', '$v'));
+    return text;
+  }
+
+  String get navHome => _t('navHome');
+  String get homeTitle => _t('homeTitle');
+  String get homeChange => _t('homeChange');
+  String homeEstimated(Object n) => _fmt('homeEstimated', {'n': n});
+  String get homeOneSensor => _t('homeOneSensor');
+  String get homeNoCurrent => _t('homeNoCurrent');
+  String get homeLoading => _t('homeLoading');
+  String get homeTodaySoFar => _t('homeTodaySoFar');
+  String homeTodayAqi(Object aqi) => _fmt('homeTodayAqi', {'aqi': aqi});
+  String get homeTodayEmpty => _t('homeTodayEmpty');
+  String get homeHistoryFailed => _t('homeHistoryFailed');
+  String get hourCardTitle => _t('hourCardTitle');
+  String hourCardSentence(Object from, Object to, Object n, Object aqi) => _fmt('hourCardSentence', {'from': from, 'to': to, 'n': n, 'aqi': aqi});
+  String hourCardDaySentence(Object day, Object from, Object to, Object aqi) => _fmt('hourCardDaySentence', {'day': day, 'from': from, 'to': to, 'aqi': aqi});
+  String hourCardNoDay(Object day, Object from, Object to) => _fmt('hourCardNoDay', {'day': day, 'from': from, 'to': to});
+  String hourCardNoAverage(Object from, Object to) => _fmt('hourCardNoAverage', {'from': from, 'to': to});
+  String hourCardLeftOut(Object n) => _fmt('hourCardLeftOut', {'n': n});
+  String get hourCardEmpty => _t('hourCardEmpty');
+  String get hourCardMeasured => _t('hourCardMeasured');
+  String get hourCardTapHint => _t('hourCardTapHint');
+  String get hourCardHour => _t('hourCardHour');
+  String pastDays(Object n) => _fmt('pastDays', {'n': n});
+  String get pickDay => _t('pickDay');
+  String get backToDays => _t('backToDays');
+  String unusualHint(Object day) => _fmt('unusualHint', {'day': day});
+  String get leaveOut => _t('leaveOut');
+  String get dayLeftOut => _t('dayLeftOut');
+  String get dayNoData => _t('dayNoData');
+  String get nearestSensors => _t('nearestSensors');
+  String get unitKm => _t('unitKm');
+  String get unitM => _t('unitM');
+  String get choosePlaceTitle => _t('choosePlaceTitle');
+  String get choosePlaceBody => _t('choosePlaceBody');
+  String get useMyLocation => _t('useMyLocation');
+  String get searchPlace => _t('searchPlace');
+  String get pickOnMap => _t('pickOnMap');
+  String get followSensor => _t('followSensor');
+  String get placePrivacyNote => _t('placePrivacyNote');
+  String get skipWholeArea => _t('skipWholeArea');
+  String get locationOnceNote => _t('locationOnceNote');
+  String get locationReading => _t('locationReading');
+  String locOutside(Object areas) => _fmt('locOutside', {'areas': areas});
+  String placeOutside(Object areas) => _fmt('placeOutside', {'areas': areas});
+  String get locDenied => _t('locDenied');
+  String get locUnavailable => _t('locUnavailable');
+  String get locUnsupported => _t('locUnsupported');
+  String get myLocationLabel => _t('myLocationLabel');
+  String get mapPickTitle => _t('mapPickTitle');
+  String get mapPickHint => _t('mapPickHint');
+  String get mapPickUse => _t('mapPickUse');
+  String get mapPickLabel => _t('mapPickLabel');
+  String get cityLabel => _t('cityLabel');
+  String get forgetPlace => _t('forgetPlace');
+  String wholeArea(Object area) => _fmt('wholeArea', {'area': area});
+  String get installBannerTitle => _t('installBannerTitle');
+  String get installButton => _t('installButton');
+  String get installHide => _t('installHide');
+  String get installTitle => _t('installTitle');
+  String get installIntro => _t('installIntro');
+  String get installWhichDevice => _t('installWhichDevice');
+  String get installWhichBrowser => _t('installWhichBrowser');
+  String get deviceIphone => _t('deviceIphone');
+  String get deviceAndroid => _t('deviceAndroid');
+  String get deviceOther => _t('deviceOther');
+  String get browserOther => _t('browserOther');
+  String get installNow => _t('installNow');
+  String get installDone => _t('installDone');
+  String get installDontShow => _t('installDontShow');
+  String get iosSafari1 => _t('iosSafari1');
+  String get iosSafari2 => _t('iosSafari2');
+  String get iosAdd => _t('iosAdd');
+  String get iosChrome1 => _t('iosChrome1');
+  String get iosChrome2 => _t('iosChrome2');
+  String get iosOther => _t('iosOther');
+  String get androidReady => _t('androidReady');
+  String get androidChrome1 => _t('androidChrome1');
+  String get androidChrome2 => _t('androidChrome2');
+  String get androidChrome3 => _t('androidChrome3');
+  String get androidOther1 => _t('androidOther1');
+  String get androidOther2 => _t('androidOther2');
+  String get androidOther3 => _t('androidOther3');
+  String get androidSafari => _t('androidSafari');
+  String get desktopChrome => _t('desktopChrome');
+  String get desktopSafari => _t('desktopSafari');
+  String get desktopOther => _t('desktopOther');
+  String get adminOptions => _t('adminOptions');
+  String get adminOptionsHint => _t('adminOptionsHint');
 
   /// All strings, for tests that check both languages are complete.
   static Map<String, Map<String, String>> get debugValues => _values;
