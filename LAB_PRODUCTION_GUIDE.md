@@ -420,30 +420,21 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
 ### 6.5 Build the web app and start everything
 
-The web app is built from the Flutter code with the production address baked in. Until deploy automation exists (section 8.4) build it on your computer and copy it to the server:
+Normally GitHub does this (`.github/workflows/deploy.yml`, set up in `GO_LIVE_GUIDE.md` step 11): it builds the web app with the production settings, uploads it, and runs `deploy/deploy.sh` on the server. The settings it builds with are repository variables and secrets: `DOMAIN`, `MAPTILER_WEB_KEY`, `ORG_NAME`, `CONTACT_EMAIL`, `POSTAL_ADDRESS`, `ACCESSIBILITY_COORDINATOR`, `ACCESSIBILITY_EMAIL`, `LEGAL_VENUE`. The `ORG_NAME` and following settings are printed on the privacy policy, terms and accessibility pages, so fill them in before the public launch.
+
+By hand, from your computer (Git Bash on Windows), at a commit that is on `main`:
 
 ```bash
-deploy/build-web.sh \
-  --dart-define=API_BASE_URL=https://<domain> --dart-define=MAPTILER_KEY=<web map key> \
-  --dart-define=ORG_NAME="<organization>" --dart-define=CONTACT_EMAIL=<email> --dart-define=POSTAL_ADDRESS="<address>" \
-  --dart-define=ACCESSIBILITY_COORDINATOR="<name>" --dart-define=ACCESSIBILITY_EMAIL=<email> --dart-define=LEGAL_VENUE="<city>"
+cd mobile && flutter build web --release --no-web-resources-cdn --dart-define-from-file=dart_defines.prod.json && cd ..
+deploy/precompress.sh mobile/build/web
+SHA=$(git rev-parse HEAD)
+tar -czf - -C mobile/build/web . | ssh air@<server> "mkdir -p /opt/air/web/incoming && cat > /opt/air/web/incoming/$SHA.tar.gz"
+ssh air@<server> "/opt/air/deploy/deploy.sh deploy $SHA"
 ```
 
-`deploy/build-web.sh` (from the repository root; on Windows run it in Git Bash) empties `mobile/build/web`, runs `flutter build web --release --no-web-resources-cdn` with these settings, and then writes compressed `.br` and `.gz` copies of the files, which Caddy serves to browsers that accept them. That makes the first visit about a quarter smaller. Install `brotli` for the `.br` copies (`brew install brotli`; on Ubuntu `sudo apt install brotli`); without it only `.gz` copies are made. `--no-web-resources-cdn` makes the app serve its own rendering engine instead of loading it from Google's servers (no third-party request, and the privacy policy depends on it). The `ORG_NAME` and following settings are printed on the privacy policy, terms and accessibility pages, so fill them in before the public launch.
+`--no-web-resources-cdn` makes the app serve its own rendering engine instead of loading it from Google's servers (no third-party request, and the privacy policy depends on it). `deploy/precompress.sh` writes `.br` and `.gz` copies, which Caddy serves to browsers that accept them; the first visit is about a quarter smaller. Install `brotli` for the `.br` copies (`brew install brotli`).
 
-Copy the result to the server (from your computer):
-
-```bash
-rsync -av --delete mobile/build/web/ <user>@<server>:/opt/air/mobile/build/web/
-```
-
-Start the stack on the server:
-
-```bash
-cd /opt/air && docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-```
-
-The API applies database migrations automatically when it starts. The first poll of PurpleAir happens within a minute.
+`deploy/deploy.sh` copies the database first, switches the code and the web app (Caddy serves `/opt/air/web/current`, which points at one build in `web/releases/`), starts everything, and checks it from the server. If a check fails it puts the previous version back by itself. The API applies database migrations when it starts. The first poll of PurpleAir happens within a minute.
 
 ### 6.6 Check it works
 
@@ -458,24 +449,18 @@ The API applies database migrations automatically when it starts. The first poll
 
 ### 6.7 Backups (set this up the same day)
 
-Nightly copy of the database to the backup storage (section 4.2, F). Example, using `rclone` configured for the backup bucket:
+`deploy/backup.sh` copies the database every night to the backup storage (section 4.2, F): it checks that each copy can be read back, uploads it to Backblaze B2, and keeps **30 nightly and 12 monthly** copies (the one from the 1st of each month), plus the last 3 on the server. The setup script already scheduled it in cron (01:00 UTC); it starts once the key is in place:
 
 ```bash
-# /opt/air/deploy/backup.sh  (run nightly from cron)
-set -euo pipefail
-cd /opt/air
-STAMP=$(date +%F)
-docker compose -f docker-compose.prod.yml exec -T postgres \
-  sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > /tmp/air_$STAMP.dump
-rclone copy /tmp/air_$STAMP.dump backup:air-quality-backups/
-rm /tmp/air_$STAMP.dump
-rclone delete backup:air-quality-backups/ --min-age 30d
+cd /opt/air && cp deploy/backup.env.example backup.env && chmod 600 backup.env && nano backup.env
+deploy/backup.sh          # once by hand, now
+deploy/restore-test.sh    # proves the copy restores, in a throwaway database
 ```
 
-- Schedule it with `crontab -e`: `30 3 * * * /opt/air/deploy/backup.sh >> /var/log/air_backup.log 2>&1`.
-- **A backup is only real after a restore test.** Every three months restore the latest dump into a scratch database and open the app against it (section 9.4).
+- `backup.env` holds the B2 key and is kept apart from `.env.prod`, so the app's containers never see it.
+- **A backup is only real after a restore test.** `deploy/restore-test.sh` runs every three months from cron (log: `backups/restore-test.log`); a person should read the result.
+- Set `BACKUP_PING_URL` to a heartbeat monitor, so a night without a backup raises an alert.
 - Also turn on the cloud provider's server snapshots (Hetzner "Backups" is about 20 percent of the server price).
-- A script like this will be added to the repository in the cleanup phase; until then keep it in the vault.
 
 ### 6.8 Moving the existing data from the developer's computer to production
 
@@ -540,35 +525,26 @@ The same procedure moves the data between servers or into a managed database lat
 
 ### 8.2 Deploying a release
 
-On your computer (web app build) and then the server:
+Merging into `main` deploys by itself, about 10 minutes after the checks pass (`.github/workflows/deploy.yml`). In order:
 
-```bash
-deploy/build-web.sh \
-  --dart-define=API_BASE_URL=https://<domain> --dart-define=MAPTILER_KEY=<web map key> \
-  --dart-define=ORG_NAME="<organization>" --dart-define=CONTACT_EMAIL=<email> --dart-define=POSTAL_ADDRESS="<address>" \
-  --dart-define=ACCESSIBILITY_COORDINATOR="<name>" --dart-define=ACCESSIBILITY_EMAIL=<email> --dart-define=LEGAL_VENUE="<city>"
-rsync -av --delete mobile/build/web/ <user>@<server>:/opt/air/mobile/build/web/
-```
+1. CI passed on the commit, including `production-stack`, which starts the whole production setup and proves that a broken version rolls back.
+2. GitHub builds the web app and uploads it to the server.
+3. The server (`deploy/deploy.sh`) copies the database to `backups/pre-deploy/` (the last 5 are kept), switches to the new code and web app, and checks the site, including that the poller runs. If anything fails, the previous version comes back, with the database copy restored if a migration ran.
+4. GitHub checks the live site from outside; if that fails, it asks the server to go back. A failed deploy fails the run, and GitHub emails about it.
 
-```bash
-cd /opt/air && git fetch --tags && git checkout v1.1.0
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
-```
-
-Then run the checks in section 6.6. Migrations run automatically; **take a database backup first** when a release contains a migration (the pull request description says so).
+To deploy by hand, see section 6.5. `deploy/deploy.sh status` shows what is deployed.
 
 ### 8.3 Rolling back
 
 ```bash
-cd /opt/air && git checkout v1.0.0   # the previous tag
-docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+ssh air@<server> /opt/air/deploy/deploy.sh rollback
 ```
 
-Rebuild and copy the matching web build too. If a migration changed the database, restore the pre-release backup instead (section 9.4); migrations are not automatically reversible.
+It goes back to the version before the last deploy: code, web app, and, only if a migration ran, the database copy taken just before that deploy (readings collected since that deploy are then lost; otherwise they are kept). To go further back, restore a nightly copy (section 9.4) and then deploy the matching commit (Actions → Deploy → Run workflow, with its sha).
 
-### 8.4 Automating the deploy (recommended later)
+### 8.4 What the deploy key can do
 
-A GitHub Actions workflow can build the web app on every tag and either attach it to the release or copy it to the server over SSH, so no one needs Flutter installed on their computer. This also removes the manual copy step. **[CLAUDE]** can add it in the cleanup phase once the server and a deploy user exist.
+GitHub logs in as `air` with a key of its own. On the server that key is locked to `deploy/ssh-gate.sh`: it can upload a web build, deploy a commit that is on `main`, roll back, and show the status. It cannot open a shell or read files.
 
 ---
 

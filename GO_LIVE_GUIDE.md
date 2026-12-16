@@ -27,11 +27,11 @@ For the background behind a step (options compared, prices, legal notes), follow
 | Lab Google backup codes | Printed and kept by the supervisor, **and** in the vault | Needed if both phones are lost |
 | Server settings: database and Redis passwords, `SECRET_KEY`, `DATA_ENCRYPTION_KEYS`, email App Password, MapTiler server key | `/opt/air/.env.prod` **on the server only** (readable by its owner only), and a copy in the vault as a secure note | Created on the server in step 9; never sent anywhere else |
 | The PurpleAir key in use | **Inside the app**: Research → Admin options → PurpleAir keys, stored encrypted in the database | The vault keeps a copy. `.env.prod` holds a fallback |
-| Backblaze key for backups | A file on the server used by the backup script, and the vault | Limited to the one backup bucket |
+| Backblaze key for backups | `/opt/air/backup.env` on the server (readable by its owner only), and the vault | Limited to the one backup bucket. Kept out of `.env.prod`, so the app's containers never see it |
 | The MapTiler **web** key | **Not a secret.** Every visitor's browser sees it, so it is locked to your domain in MapTiler instead | Goes into the web build. Never written in the code (the repository is public) |
 | Your SSH key (to log in to the server) | Your own computer only, with a passphrase | Only its public half goes on the server |
 | The server's deploy key (to download the code) | The server only | Read-only access to the repository |
-| Automatic deploy keys (later, from the deploy kit) | GitHub → repository Settings → Secrets and variables → Actions | Never in workflow files |
+| GitHub's deploy key (step 11) | Its private half: GitHub → repository Settings → Secrets and variables → Actions (`DEPLOY_SSH_KEY`). Its public half: the server, locked to the deploy script | It can only upload, deploy, roll back and show status. Never in workflow files |
 | Development keys on your computers | `backend/.env` and `mobile/dart_defines.json`, both ignored by git | Use them for development only |
 
 ---
@@ -194,11 +194,12 @@ These are the roadmap steps still open in `HANDOVER.md`. Each is a branch and a 
 1. **Admin screens:** PR #23. **Repository safety:** PR #25.
 2. **Performance** (`phase-p-performance`): measure, then speed up the slow parts.
 3. **Home page, phone layout and "add to home screen"** (`phase-r-dashboard-pwa`). This matters most, since phones are the main way people will use the app. Claude shows you the layout first.
-4. **Deploy kit** (`phase-d-deploy`). This is what makes steps 8 to 11 mostly copy and paste:
-   - a server setup script;
-   - a nightly backup script with a restore test;
-   - an automatic deploy from GitHub;
-   - a one-page guide for testers in English and Hebrew.
+4. **Deploy kit** (`phase-d-deploy`, done). It makes steps 8 to 11 mostly copy and paste:
+   - `deploy/setup-server.sh`: prepares the server;
+   - `deploy/deploy.sh`: backs up the database, deploys, checks, and goes back by itself on failure;
+   - `deploy/backup.sh` and `deploy/restore-test.sh`: nightly copies to Backblaze, and the proof they restore;
+   - `.github/workflows/deploy.yml`: deploys every merge to main;
+   - [TESTER_GUIDE.md](TESTER_GUIDE.md): the one-page guide for testers, in English and Hebrew.
 5. **Identity** (a small PR, once step 1 is decided):
    - the app's name;
    - the domain in the settings;
@@ -221,11 +222,25 @@ These are the roadmap steps still open in `HANDOVER.md`. Each is a branch and a 
    - **Name:** `air-prod`.
 
    Write the server's **IPv4** and **IPv6** addresses in the vault.
-2. **Prepare the machine.** The setup script from step 7.4 will do this; until it exists, follow `LAB_PRODUCTION_GUIDE.md` section 6.1:
-   - updates, and automatic security updates;
+2. **Prepare the machine** with the setup script. Log in as root once, read the script, then run it with the repository's address:
+
+   ```bash
+   ssh root@<server IPv4>
+   curl -fsSLO https://raw.githubusercontent.com/<org>/<repo>/main/deploy/setup-server.sh
+   less setup-server.sh
+   bash setup-server.sh https://github.com/<org>/<repo>.git
+   ```
+
+   It does, and is safe to run again:
+   - updates, and automatic security updates from then on;
    - a firewall that allows only ports 22, 80 and 443 (443 for both TCP and UDP; UDP carries HTTP/3);
-   - a normal user, with root login and password login switched off;
-   - Docker with the Compose plugin.
+   - the user `air`, which gets your SSH key; root login and password login are then switched off;
+   - Docker with the Compose plugin, git, brotli and rclone;
+   - 2 GB of swap;
+   - the code in `/opt/air`;
+   - the nightly backup and the quarterly restore test in cron (they wait until step 11 gives them a key).
+
+   From now on log in as `ssh air@<server IPv4>`.
 3. **Point the domain at the server.** In the registrar's account, open the domain's **DNS** settings:
    - Delete any "parking" records the registrar created for the bare domain or `www`.
    - Add an **A** record: host `@` (the bare domain), value = the server's IPv4.
@@ -234,14 +249,9 @@ These are the roadmap steps still open in `HANDOVER.md`. Each is a branch and a 
    - Leave the TTL at the default.
 
    Wait until `nslookup <domain>` shows the server's address. It takes minutes to a few hours, and HTTPS can't start before it.
-4. **Give the server read-only access to the code.** The repository is public, so cloning needs no key:
+4. **The code** is already in `/opt/air`: the setup script cloned it. The repository is public, so the server needs no key to download it.
 
-   ```bash
-   sudo mkdir -p /opt/air && sudo chown $USER /opt/air
-   git clone https://github.com/<org>/<repo>.git /opt/air
-   ```
-
-**Done when:** you can log in to the server with your SSH key, `nslookup` shows its address, and the code is in `/opt/air`.
+**Done when:** you can log in as `air` with your SSH key, `nslookup` shows the server's address, and the code is in `/opt/air`.
 
 ---
 
@@ -268,19 +278,27 @@ Everything here happens **on the server**, so the secrets never leave it, except
    - On the server, start only the database, restore the dump, then continue.
    - Commands: `LAB_PRODUCTION_GUIDE.md` section 6.8.
    - Afterwards delete every copy of the dump, including the `backup-*.dump` files in the Mac's project folder. They contain account password hashes.
-4. **Build the web app and start everything.** Use the build command in section 6.5 with your domain and the MapTiler web key. Once the deploy kit exists it does this for you. Then:
+4. **The first start** is the first deploy from GitHub. Set up the deploy (step 11, point 1), then in GitHub open **Actions → Deploy → Run workflow** on `main`. GitHub builds the web app with your domain and MapTiler key, sends it to the server, and the server starts everything and checks it. The run takes about 10 minutes the first time, while the server builds its images.
+
+   Without GitHub (for example to test before the deploy key exists): build the web app on your Mac, send it, and deploy by hand:
 
    ```bash
-   docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+   # On the Mac, from the project folder, at the commit that is on main:
+   cd mobile && flutter build web --release --no-web-resources-cdn --dart-define-from-file=dart_defines.prod.json && cd ..
+   deploy/precompress.sh mobile/build/web
+   SHA=$(git rev-parse HEAD)
+   tar -czf - -C mobile/build/web . | ssh air@<server> "mkdir -p /opt/air/web/incoming && cat > /opt/air/web/incoming/$SHA.tar.gz"
+   ssh air@<server> "/opt/air/deploy/deploy.sh deploy $SHA"
    ```
 
-5. **Check it works:**
-   - `https://<domain>` opens with a padlock and shows the map;
-   - `https://<domain>/health` answers OK;
-   - `docker compose -f docker-compose.prod.yml ps` shows every container healthy;
-   - after 5 to 10 minutes the sensors show fresh values.
+   (`dart_defines.prod.json` holds `API_BASE_URL` = `https://<domain>` and the MapTiler web key; it is ignored by git.)
 
-**Done when:** all four checks pass.
+5. **Check it works.** The deploy already checked the site from the server. Also check by hand:
+   - `https://<domain>` opens with a padlock and shows the map;
+   - `https://<domain>/api/v1/health/data` answers `"ok":true` after 5 to 10 minutes (it needs the PurpleAir key from step 10);
+   - `/opt/air/deploy/deploy.sh status` shows every container running.
+
+**Done when:** all three checks pass.
 
 ---
 
@@ -317,15 +335,30 @@ There is no sign-up page. The first admin is created on the server, and everyone
 
 ## Step 11: Safety nets (developer)
 
-1. **Nightly backups to Backblaze:**
-   - Put the Backblaze key from step 6.4 on the server, where the backup script expects it.
-   - Schedule the script with cron. Use the backup script from the deploy kit (step 7.4), or the one in section 6.7.
-2. **A restore test right away:**
-   - Download last night's copy from Backblaze.
-   - Restore it into a scratch database and open the app against it.
+1. **Automatic deploys from GitHub.** Every merge to `main` then reaches the site by itself, about 10 minutes after CI passes.
+   - **The deploy key.** On your own computer, create a key used only by GitHub: `ssh-keygen -t ed25519 -N "" -C github-deploy -f ~/air-deploy-key`. Put its public half on the server, locked to the deploy script:
 
-   A backup counts only after a restore works. Repeat every three months.
-3. **Uptime monitor:** a free Better Stack or UptimeRobot account (sign up with the lab account). It watches `https://<domain>/health` and the home page, and sends alerts to the lab email and the developer's phone.
+     ```bash
+     ssh air@<server> "sudo bash /opt/air/deploy/setup-server.sh --deploy-key '$(cat ~/air-deploy-key.pub)'"
+     ```
+
+   - **GitHub settings** (repository → Settings → Secrets and variables → Actions). Secrets: `DEPLOY_SSH_KEY` (paste the whole private file `~/air-deploy-key`) and `MAPTILER_WEB_KEY`. Variables: `DOMAIN` (just the name, like `air.example.org`), `DEPLOY_HOST` (the server's IPv4), `DEPLOY_KNOWN_HOSTS` (the output of `ssh-keyscan -t ed25519 <server IPv4>`), the lab details `ORG_NAME`, `CONTACT_EMAIL`, `POSTAL_ADDRESS`, `ACCESSIBILITY_COORDINATOR`, `ACCESSIBILITY_EMAIL`, `LEGAL_VENUE`, and last `DEPLOY_ENABLED` = `true`.
+   - Then **delete `~/air-deploy-key` from your computer**: GitHub has it now, and a new one can always be made.
+   - **Required check:** Settings → Branches → the rule for `main` → add `production-stack` to the required checks. It starts the whole production setup for every pull request and proves a broken version rolls back, so nothing that can't start reaches `main`.
+
+   What a deploy does: the server copies its database; switches to the new code and web app; checks the site from the server, including that the poller runs; and if anything fails, puts the previous version back (restoring the copy if a migration ran). GitHub then checks the live site from outside and, if that fails, asks the server to go back. A failed deploy fails the run, and GitHub emails whoever merged.
+2. **Nightly backups to Backblaze:**
+
+   ```bash
+   cd /opt/air && cp deploy/backup.env.example backup.env && chmod 600 backup.env && nano backup.env
+   ```
+
+   Fill in the Backblaze key from step 6.4 and the bucket name. Cron already runs `deploy/backup.sh` at 01:00 UTC. It keeps 30 nightly copies and 12 monthly ones (the copy from the 1st of each month), checks each copy before uploading it, and keeps the last 3 on the server as well. Run it once now by hand: `deploy/backup.sh`.
+3. **A restore test right away:** `deploy/restore-test.sh`. It downloads the newest copy, loads it into a throwaway database (the live one is never touched), and prints what it found. A backup counts only after a restore works. Cron repeats it every three months, in `backups/restore-test.log`.
+4. **Uptime monitor:** a free Better Stack or UptimeRobot account (sign up with the lab account). Watch three things, with alerts to the lab email and the developer's phone:
+   - `https://<domain>/api/v1/health/data`: answers 503 when the database is down, the poller has stopped, or no new data arrived for three polling intervals (for example when the PurpleAir points run out);
+   - `https://<domain>/`: the web app itself;
+   - a **heartbeat** for the backups: put its address in `BACKUP_PING_URL` in `backup.env`. The backup pings it every night, so a night without a backup raises an alert.
 4. **Calendar reminders,** in the lab account's calendar:
    - domain renewal;
    - the quarterly restore test;
@@ -333,6 +366,7 @@ There is no sign-up page. The first admin is created on the server, and everyone
    - the 2027 upgrade of PostgreSQL 15, which is supported until November 2027.
 
 **Done when:**
+- a merged pull request reaches the site by itself;
 - a backup file appears in Backblaze every morning;
 - one restore has worked;
 - stopping the site for a minute sends an alert.
@@ -341,7 +375,7 @@ There is no sign-up page. The first admin is created on the server, and everyone
 
 ## Step 12: Pilot, then public (everyone)
 
-1. Send the one-page tester guide (from the deploy kit) to 5 to 15 testers, with both Android phones and iPhones. They open the site on their phones and add it to the home screen.
+1. Send [TESTER_GUIDE.md](TESTER_GUIDE.md) (fill in the domain and the feedback address first) to 5 to 15 testers, with both Android phones and iPhones. They open the site on their phones and add it to the home screen.
 2. Collect feedback for 2 to 4 weeks. Bugs become PRs, released as in "Updating after launch" below.
 3. **Watch the PurpleAir points weekly** on the admin status page. After a week, multiply that week's use by 4.3 to get the monthly use, and tell the supervisor how many points to buy for a year.
 4. Before announcing publicly, check that the privacy, terms and accessibility pages show the lab's real details (step 7.5).
@@ -366,9 +400,9 @@ There is no sign-up page. The first admin is created on the server, and everyone
 ## Updating after launch
 
 1. Change → pull request → green checks → you try it → merge.
-2. If the PR says it contains a database migration, **back up the database first.**
-3. Deploy. Once the deploy kit exists, this is automatic. Until then, run `git pull` on the server, rebuild the web app and run the `up -d --build` command (section 8.2).
-4. To roll back, go to the previous version. If a migration ran, restore the backup taken in point 2 (section 8.3).
+2. The merge deploys itself (step 11). The server copies the database before every deploy, so a migration needs no manual backup; the last 5 copies stay in `/opt/air/backups/pre-deploy/`.
+3. To go back to the version before the last deploy: `ssh air@<server> /opt/air/deploy/deploy.sh rollback`. It restores the pre-deploy copy only if a migration ran, so readings collected since are kept otherwise.
+4. To deploy an older commit of `main` on purpose: Actions → Deploy → Run workflow, with that commit's sha. If the database was migrated since, restore a copy first (`LAB_PRODUCTION_GUIDE.md` section 8.3).
 
 ## What it costs, roughly
 
