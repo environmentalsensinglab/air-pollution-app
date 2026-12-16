@@ -12,6 +12,9 @@
 #
 # It commits the broken version in this checkout, so run it on a throwaway
 # clone (CI's checkout is one). Needs Docker, git, flock, curl and brotli.
+# To run it on a Mac, inside a Linux container that drives the Mac's Docker,
+# set AIR_LOCAL_URL=http://host.docker.internal (the container's 127.0.0.1 is
+# not where Caddy listens).
 set -euo pipefail
 
 WEB_BUILD="${1:?usage: $0 <built web folder>}"
@@ -37,7 +40,7 @@ DEBUG=false
 SECRET_KEY=$(gen)
 CORS_ORIGINS=["https://air.example.org"]
 CORS_ALLOW_CREDENTIALS=false
-ALLOWED_HOSTS=["air.example.org"]
+ALLOWED_HOSTS=["air.example.org","host.docker.internal"]
 PUBLIC_APP_URL=https://air.example.org
 EMAIL_BACKEND=console
 EOF
