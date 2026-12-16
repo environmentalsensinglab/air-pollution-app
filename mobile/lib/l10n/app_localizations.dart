@@ -42,6 +42,12 @@ class AppLocalizations {
       'humidity': 'Humidity',
       'tenMinAverage': '10-minute average',
       'chartHint': 'Line chart. The same values are listed in the Table tab.',
+      'zoomHint': 'Scroll or pinch on the graph to zoom',
+      'zoomIn': 'Zoom in',
+      'zoomOut': 'Zoom out',
+      'panEarlier': 'Earlier',
+      'panLater': 'Later',
+      'zoomReset': 'Show the whole range',
       'markerHint': 'Opens details',
       'legendRange': 'from {a} to {b}',
       'legalTitle': 'Legal and accessibility',
@@ -583,6 +589,12 @@ class AppLocalizations {
       'humidity': 'לחות',
       'tenMinAverage': 'ממוצע 10 דקות',
       'chartHint': 'תרשים קווים. אותם ערכים מופיעים בלשונית הטבלה.',
+      'zoomHint': 'גללו או צבטו על הגרף כדי להגדיל',
+      'zoomIn': 'הגדלה',
+      'zoomOut': 'הקטנה',
+      'panEarlier': 'מוקדם יותר',
+      'panLater': 'מאוחר יותר',
+      'zoomReset': 'הצגת הטווח כולו',
       'markerHint': 'פותח פרטים',
       'legendRange': 'מ-{a} עד {b}',
       'legalTitle': 'משפטי ונגישות',
@@ -1130,6 +1142,12 @@ class AppLocalizations {
   String get humidity => _t('humidity');
   String get tenMinAverage => _t('tenMinAverage');
   String get chartHint => _t('chartHint');
+  String get zoomHint => _t('zoomHint');
+  String get zoomIn => _t('zoomIn');
+  String get zoomOut => _t('zoomOut');
+  String get panEarlier => _t('panEarlier');
+  String get panLater => _t('panLater');
+  String get zoomReset => _t('zoomReset');
   String get markerHint => _t('markerHint');
   String legendRange(String a, String b) =>
       _t('legendRange').replaceAll('{a}', a).replaceAll('{b}', b);
