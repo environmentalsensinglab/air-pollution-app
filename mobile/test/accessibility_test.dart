@@ -222,6 +222,30 @@ void main() {
       }
     });
 
+    test('with only the name and email, the optional details are left out cleanly', () {
+      const basic = OrganizationInfo(
+        name: 'Example University Lab',
+        contactEmail: 'air@example.ac.il',
+        postalAddress: '',
+        accessibilityCoordinator: '',
+        accessibilityEmail: '',
+        legalVenue: '',
+      );
+      for (final lang in ['en', 'he']) {
+        for (final build in [privacyPolicy, termsOfUse, accessibilityStatement]) {
+          final doc = build(lang, basic);
+          final text = _allText(doc);
+          expect(doc.draftNotice, isNull);
+          for (final gap in ['[', ': .', ', .', '..']) {
+            expect(text, isNot(contains(gap)), reason: '$lang ${doc.title} "$gap"');
+          }
+          expect(text, contains('air@example.ac.il'), reason: '$lang ${doc.title}');
+        }
+      }
+      expect(_allText(termsOfUse('en', basic)), isNot(contains('courts in')));
+      expect(_allText(accessibilityStatement('en', basic)), isNot(contains('coordinator')));
+    });
+
     test('the contact details are printed where people need them', () {
       expect(_allText(privacyPolicy('en', complete)), contains('air@example.ac.il'));
       expect(_allText(termsOfUse('he', complete)), contains('Tel Aviv'));

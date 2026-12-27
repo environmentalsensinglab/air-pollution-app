@@ -138,6 +138,6 @@ Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table,
 - Create the lab account (2-Step Verification, an App Password for SMTP, recovery codes with the supervisor).
 - Supervisor: buy the domain, approve the budget, send the university email, provide the admin email and researcher list, export policy, lab legal details.
 - Hebrew wording and legal text still need a native and legal review.
-- Lab details for the legal pages (`ORG_NAME`, `CONTACT_EMAIL`, `POSTAL_ADDRESS`, `ACCESSIBILITY_COORDINATOR`, `ACCESSIBILITY_EMAIL`, `LEGAL_VENUE`) are not set yet.
+- Lab details for the legal pages (`ORG_NAME`, `CONTACT_EMAIL`, `POSTAL_ADDRESS`, `ACCESSIBILITY_COORDINATOR`, `ACCESSIBILITY_EMAIL`, `LEGAL_VENUE`) are not set yet. Only the name and contact email are needed: the legal pages leave the others out when empty (ask the university whether the accessibility statement must name a coordinator, and the terms a court city).
 - Confirm whether Eilat will be a second polling area (only Modiin is polled today).
 - After merging step 6: make `production-stack` a required check on `main` (Settings → Branches). The deploy's variables and secrets are set once the server exists (GO_LIVE_GUIDE step 11).
