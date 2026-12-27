@@ -24,7 +24,7 @@ class LegalDocument {
 }
 
 /// "13 December 2026" / "13 בדצמבר 2026". Bump when any text below changes.
-String _updated(bool he) => he ? '16 בדצמבר 2026' : '16 December 2026';
+String _updated(bool he) => he ? '27 בדצמבר 2026' : '27 December 2026';
 
 class _Org {
   _Org(this.he, OrganizationInfo o)
@@ -33,20 +33,35 @@ class _Org {
             o.name, he ? 'שם הארגון: יש להשלים' : 'organization name: to be completed'),
         email = OrganizationInfo.orPlaceholder(
             o.contactEmail, he ? 'דוא״ל ליצירת קשר: יש להשלים' : 'contact email: to be completed'),
-        address = OrganizationInfo.orPlaceholder(
-            o.postalAddress, he ? 'כתובת דואר: יש להשלים' : 'postal address: to be completed'),
-        a11yName = OrganizationInfo.orPlaceholder(o.accessibilityCoordinator,
-            he ? 'רכז/ת נגישות: יש להשלים' : 'accessibility coordinator: to be completed'),
+        // The rest is optional: each sentence is left out when not set.
+        address = o.postalAddress,
+        a11yName = o.accessibilityCoordinator,
         a11yEmail = o.accessibilityEmail.isNotEmpty
             ? o.accessibilityEmail
             : OrganizationInfo.orPlaceholder(o.contactEmail,
                 he ? 'דוא״ל נגישות: יש להשלים' : 'accessibility email: to be completed'),
-        venue = OrganizationInfo.orPlaceholder(
-            o.legalVenue, he ? 'עיר בית המשפט: יש להשלים' : 'court city: to be completed');
+        venue = o.legalVenue;
 
   final bool he;
   final bool complete;
   final String name, email, address, a11yName, a11yEmail, venue;
+
+  /// ", <address>" after the contact email.
+  String get addressSuffix => address.isEmpty ? '' : ', $address';
+
+  /// [before] the postal address and a full stop, or nothing.
+  String addressLine(String before) =>
+      address.isEmpty ? '' : ' $before$address.';
+
+  String get coordinator => a11yName.isEmpty
+      ? ''
+      : (he ? 'רכז/ת הנגישות: $a11yName. ' : 'Accessibility coordinator: $a11yName. ');
+
+  String get courts => venue.isEmpty
+      ? ''
+      : (he
+          ? ' סמכות השיפוט הבלעדית נתונה לבתי המשפט המוסמכים בעיר $venue.'
+          : ' The competent courts in $venue have exclusive jurisdiction.');
 
   String? get notice => complete
       ? null
@@ -62,7 +77,7 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
     return LegalDocument('מדיניות פרטיות', _updated(true), [
       LegalSection('מי אנחנו', paragraphs: [
         'האפליקציה והאתר "ניטור איכות אוויר" מופעלים על ידי ${o.name} ("אנחנו"). הם מציגים מדידות איכות אוויר, טמפרטורה ולחות מחיישנים קהילתיים של PurpleAir באזורים שבחרנו לנטר.',
-        'ליצירת קשר בכל נושא פרטיות: ${o.email}. כתובת דואר: ${o.address}.',
+        'ליצירת קשר בכל נושא פרטיות: ${o.email}.${o.addressLine('כתובת דואר: ')}',
       ]),
       LegalSection('התמצית', bullets: [
         'אין צורך בהרשמה או בהתחברות כדי להשתמש בנתונים.',
@@ -118,7 +133,7 @@ LegalDocument privacyPolicy(String lang, OrganizationInfo info) {
   return LegalDocument('Privacy policy', _updated(false), [
     LegalSection('Who we are', paragraphs: [
       'The "Air Quality Monitor" app and website are run by ${o.name} ("we"). They show air quality, temperature and humidity measured by community PurpleAir sensors in the areas we monitor.',
-      'For anything about privacy, contact ${o.email}. Postal address: ${o.address}.',
+      'For anything about privacy, contact ${o.email}.${o.addressLine('Postal address: ')}',
     ]),
     LegalSection('In short', bullets: [
       'You do not need to register or log in to use the data.',
@@ -206,10 +221,10 @@ LegalDocument termsOfUse(String lang, OrganizationInfo info) {
         'אנו רשאים לעדכן תנאים אלה. התאריך בראש הדף מציג את העדכון האחרון.',
       ]),
       LegalSection('דין וסמכות שיפוט', paragraphs: [
-        'על תנאים אלה יחול הדין הישראלי. סמכות השיפוט הבלעדית נתונה לבתי המשפט המוסמכים בעיר ${o.venue}.',
+        'על תנאים אלה יחול הדין הישראלי.${o.courts}',
       ]),
       LegalSection('יצירת קשר', paragraphs: [
-        '${o.email}, ${o.address}.',
+        '${o.email}${o.addressSuffix}.',
       ]),
     ], draftNotice: o.notice);
   }
@@ -243,10 +258,10 @@ LegalDocument termsOfUse(String lang, OrganizationInfo info) {
       'We may update these terms. The date at the top shows the latest update.',
     ]),
     LegalSection('Governing law and courts', paragraphs: [
-      'These terms are governed by Israeli law. The competent courts in ${o.venue} have exclusive jurisdiction.',
+      'These terms are governed by Israeli law.${o.courts}',
     ]),
     LegalSection('Contact', paragraphs: [
-      '${o.email}, ${o.address}.',
+      '${o.email}${o.addressSuffix}.',
     ]),
   ], draftNotice: o.notice);
 }
@@ -277,7 +292,7 @@ LegalDocument accessibilityStatement(String lang, OrganizationInfo info) {
         'השירות נבדק בבדיקה עצמית ובבדיקות אוטומטיות של ניגודיות, תיוג והגדלת טקסט. טרם בוצעה בדיקה על ידי מומחה נגישות חיצוני.',
       ]),
       LegalSection('נתקלתם בבעיה?', paragraphs: [
-        'נשמח לשמוע ולתקן. רכז/ת הנגישות: ${o.a11yName}. דוא״ל: ${o.a11yEmail}. כתובת: ${o.address}. אנו שואפים להשיב תוך 14 ימים. אנא ציינו את הדף, את המכשיר ואת הטכנולוגיה המסייעת שבה השתמשתם.',
+        'נשמח לשמוע ולתקן. ${o.coordinator}דוא״ל: ${o.a11yEmail}.${o.addressLine('כתובת: ')} אנו שואפים להשיב תוך 14 ימים. אנא ציינו את הדף, את המכשיר ואת הטכנולוגיה המסייעת שבה השתמשתם.',
       ]),
     ], draftNotice: o.notice);
   }
@@ -303,7 +318,7 @@ LegalDocument accessibilityStatement(String lang, OrganizationInfo info) {
       'The service was checked by self-assessment and by automated tests for contrast, labels and larger text. It has not yet been audited by an outside accessibility expert.',
     ]),
     LegalSection('Found a problem?', paragraphs: [
-      'We want to hear about it and fix it. Accessibility coordinator: ${o.a11yName}. Email: ${o.a11yEmail}. Address: ${o.address}. We aim to reply within 14 days. Please tell us the page, your device and the assistive technology you used.',
+      'We want to hear about it and fix it. ${o.coordinator}Email: ${o.a11yEmail}.${o.addressLine('Address: ')} We aim to reply within 14 days. Please tell us the page, your device and the assistive technology you used.',
     ]),
   ], draftNotice: o.notice);
 }

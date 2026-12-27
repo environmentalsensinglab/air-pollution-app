@@ -10,8 +10,9 @@
 //     --dart-define=ACCESSIBILITY_EMAIL=accessibility@example.ac.il \
 //     --dart-define=LEGAL_VENUE="Tel Aviv"
 //
-// Until a value is set the page shows a clearly marked placeholder so that an
-// unfinished build cannot be mistaken for a finished one.
+// The name and contact email are needed: until they are set the pages show a
+// clearly marked placeholder, so that an unfinished build cannot be mistaken
+// for a finished one. The other details are optional and simply left out.
 
 class OrganizationInfo {
   const OrganizationInfo({
@@ -30,13 +31,8 @@ class OrganizationInfo {
   final String accessibilityEmail;
   final String legalVenue;
 
-  /// True when every detail was provided at build time.
-  bool get isComplete =>
-      name.isNotEmpty &&
-      contactEmail.isNotEmpty &&
-      postalAddress.isNotEmpty &&
-      accessibilityCoordinator.isNotEmpty &&
-      legalVenue.isNotEmpty;
+  /// True when the details the pages can't do without were provided.
+  bool get isComplete => name.isNotEmpty && contactEmail.isNotEmpty;
 
   /// The build-time values; empty strings when not set.
   static const OrganizationInfo fromBuild = OrganizationInfo(
