@@ -169,6 +169,18 @@ void _size(WidgetTester tester, double width, [double height = 900]) {
   addTearDown(tester.view.reset);
 }
 
+final _dropdownHeader = find
+    .descendant(of: find.byType(ExpansionTile), matching: find.byType(ListTile))
+    .first;
+
+/// Opens the graphs' sensor dropdown, ticks [name] and closes it again.
+Future<void> _pickSensor(WidgetTester tester, String name) async {
+  await tester.tap(_dropdownHeader);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(name));
+  await tester.tap(_dropdownHeader);
+}
+
 void main() {
   testWidgets('first visit: choose a place, saved only on this device', (
     tester,
@@ -421,7 +433,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Emek Zvulun a'));
+      await _pickSensor(tester, 'Emek Zvulun a');
       await tester.pump(
         const Duration(milliseconds: 400),
       ); // the reload waits 250 ms
@@ -471,7 +483,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Emek Zvulun a'));
+      await _pickSensor(tester, 'Emek Zvulun a');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       final whole = api.aggregateRanges.last;
@@ -555,7 +567,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Emek Zvulun a'));
+      await _pickSensor(tester, 'Emek Zvulun a');
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       LineChartData chartData() =>
@@ -595,6 +607,29 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'on a phone the sensor list is a closed dropdown and the graph gets '
+    'most of the screen',
+    (tester) async {
+      _size(tester, 375, 620);
+      final api = FakeApi();
+      await tester.pumpWidget(
+        await _app(GraphsScreen(api: api), prefs: await _prefs(), api: api),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Emek Zvulun a'), findsNothing);
+      await tester.tap(_dropdownHeader);
+      await tester.pumpAndSettle();
+      expect(find.byType(FilterChip).evaluate().length, 5); // the measures
+      await tester.tap(find.text('Emek Zvulun a'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(_dropdownHeader);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(LineChart)).height, greaterThan(250));
       expect(tester.takeException(), isNull);
     },
   );

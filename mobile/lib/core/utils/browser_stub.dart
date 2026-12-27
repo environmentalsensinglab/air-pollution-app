@@ -14,3 +14,6 @@ bool get canPromptInstall => false;
 Future<bool> promptInstall() async => false;
 
 String get userAgent => '';
+
+/// Calls [report] with the number of fingers on the screen at each new touch.
+void onFingersDown(void Function(int fingers) report) {}
