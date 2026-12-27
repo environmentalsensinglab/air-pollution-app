@@ -301,148 +301,6 @@ class _CustomRangeDialogState extends State<_CustomRangeDialog> {
   }
 }
 
-/// Sensors grouped by polling box. [multi] allows several selections (graphs);
-/// otherwise picking one replaces the previous (table).
-class GroupedSensorPicker extends StatelessWidget {
-  const GroupedSensorPicker({
-    super.key,
-    required this.sensors,
-    required this.boxes,
-    required this.selected,
-    required this.onChanged,
-    this.multi = true,
-  });
-
-  final List<Sensor> sensors;
-  final List<PollingBox> boxes;
-  final Set<String> selected;
-  final ValueChanged<Set<String>> onChanged;
-  final bool multi;
-
-  /// (box name, sensors) in box order. Sensors that belong to no known box go
-  /// into one catch-all group so they are never unreachable.
-  List<(String, List<Sensor>)> _groups(AppLocalizations t) {
-    final known = boxes.map((b) => b.id).toSet();
-    final groups = <(String, List<Sensor>)>[];
-    for (final b in boxes) {
-      final inBox = sensors.where((s) => s.boxIds.contains(b.id)).toList();
-      if (inBox.isNotEmpty) {
-        groups.add((b.name, inBox..sort((a, b) => a.name.compareTo(b.name))));
-      }
-    }
-    final rest = sensors.where((s) => !s.boxIds.any(known.contains)).toList();
-    if (rest.isNotEmpty) groups.add((t.allBoxes, rest));
-    return groups;
-  }
-
-  void _toggle(String id, bool on) {
-    if (!multi) {
-      onChanged({id});
-      return;
-    }
-    final next = {...selected};
-    on ? next.add(id) : next.remove(id);
-    onChanged(next);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = AppLocalizations.of(context);
-    final groups = _groups(t);
-    // Closed to begin with, and never taller than part of the screen: the list
-    // scrolls inside, so the chart below keeps its room. On a phone it is one
-    // sensor per line; wider screens have room for chips.
-    final size = MediaQuery.sizeOf(context);
-    final narrow = size.width < 600;
-    return ExpansionTile(
-      tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-      title: Text('${t.selectSensors} · ${t.sensorsSelected(selected.length)}'),
-      children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: size.height * 0.35),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (name, list) in groups)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _groupHeader(context, t, name, list),
-                        if (narrow)
-                          for (final s in list)
-                            CheckboxListTile(
-                              dense: true,
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: Text(
-                                s.name,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              value: selected.contains(s.id),
-                              onChanged: (on) => _toggle(s.id, on ?? false),
-                            )
-                        else
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 0,
-                            children: [
-                              for (final s in list)
-                                FilterChip(
-                                  label: Text(
-                                    s.name,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  selected: selected.contains(s.id),
-                                  onSelected: (on) => _toggle(s.id, on),
-                                ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _groupHeader(
-    BuildContext context,
-    AppLocalizations t,
-    String name,
-    List<Sensor> list,
-  ) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            name,
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
-        ),
-        if (multi) ...[
-          TextButton(
-            onPressed: () => onChanged({...selected, ...list.map((s) => s.id)}),
-            child: Text(t.selectAll),
-          ),
-          TextButton(
-            onPressed: () =>
-                onChanged(selected.difference(list.map((s) => s.id).toSet())),
-            child: Text(t.clearAll),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 /// Two menus: first the city (monitored area), then one sensor in it. The
 /// first city is chosen to begin with; with one city only, its menu still
 /// shows so the layout doesn't change when a second city is added.
@@ -554,4 +412,205 @@ class _CitySensorPickerState extends State<CitySensorPicker> {
       ),
     );
   }
+}
+
+/// The graphs' two menus, looking like the History tab's: the city, then its
+/// sensors, of which several can be ticked. Ticks from other cities stay.
+class MultiSensorPicker extends StatefulWidget {
+  const MultiSensorPicker({
+    super.key,
+    required this.sensors,
+    required this.boxes,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<Sensor> sensors;
+  final List<PollingBox> boxes;
+  final Set<String> selected;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  State<MultiSensorPicker> createState() => _MultiSensorPickerState();
+}
+
+class _MultiSensorPickerState extends State<MultiSensorPicker> {
+  String? _city;
+  final _fieldKey = GlobalKey();
+
+  /// City id to (name, sensors by name). Sensors in no known city go into one
+  /// catch-all entry so they are never unreachable.
+  Map<String, (String, List<Sensor>)> _cities(AppLocalizations t) {
+    final known = widget.boxes.map((b) => b.id).toSet();
+    final all = [...widget.sensors]..sort((a, b) => a.name.compareTo(b.name));
+    final rest = all.where((s) => !s.boxIds.any(known.contains)).toList();
+    return {
+      for (final b in widget.boxes)
+        if (all.any((s) => s.boxIds.contains(b.id)))
+          b.id: (b.name, all.where((s) => s.boxIds.contains(b.id)).toList()),
+      if (rest.isNotEmpty) '': (t.allBoxes, rest),
+    };
+  }
+
+  /// Opens the sensor menu under its field. It stays open while ticking.
+  Future<void> _open(List<Sensor> list) {
+    final field = _fieldKey.currentContext!.findRenderObject()! as RenderBox;
+    final overlay =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final rect =
+        field.localToGlobal(Offset.zero, ancestor: overlay) & field.size;
+    var ticked = {...widget.selected};
+    return showMenu<void>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(rect.left, rect.bottom, rect.width, 0),
+        Offset.zero & overlay.size,
+      ),
+      constraints: BoxConstraints(
+        minWidth: rect.width,
+        maxWidth: rect.width,
+        maxHeight: overlay.size.height * 0.5,
+      ),
+      items: [
+        _MenuBody(
+          child: StatefulBuilder(
+            builder: (context, setMenu) {
+              final t = AppLocalizations.of(context);
+              void set(Set<String> next) {
+                setMenu(() => ticked = next);
+                widget.onChanged(next);
+              }
+
+              final ids = list.map((s) => s.id).toSet();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => set(ticked.union(ids)),
+                        child: Text(t.selectAll),
+                      ),
+                      TextButton(
+                        onPressed: () => set(ticked.difference(ids)),
+                        child: Text(t.clearAll),
+                      ),
+                    ],
+                  ),
+                  for (final s in list)
+                    CheckboxListTile(
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(s.name, overflow: TextOverflow.ellipsis),
+                      value: ticked.contains(s.id),
+                      onChanged: (on) => set(
+                        on == true
+                            ? ticked.union({s.id})
+                            : ticked.difference({s.id}),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final cities = _cities(t);
+    final city = cities.containsKey(_city) ? _city : cities.keys.firstOrNull;
+    final inCity = cities[city]?.$2 ?? const <Sensor>[];
+    final names = [
+      for (final s in widget.sensors)
+        if (widget.selected.contains(s.id)) s.name,
+    ]..sort();
+
+    final cityMenu = DropdownButtonFormField<String>(
+      // Rebuilt when the list of cities first arrives.
+      key: ValueKey('city-menu-$city'),
+      initialValue: city,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: t.cityLabel),
+      items: [
+        for (final MapEntry(:key, :value) in cities.entries)
+          DropdownMenuItem(
+            value: key,
+            child: Text(value.$1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: (v) => setState(() => _city = v),
+    );
+    final sensorMenu = Semantics(
+      button: true,
+      child: InkWell(
+        key: _fieldKey,
+        onTap: inCity.isEmpty ? null : () => _open(inCity),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: names.length > 1
+                ? '${t.selectSensors} · ${t.sensorsSelected(names.length)}'
+                : t.sensor,
+            suffixIcon: const Icon(Icons.arrow_drop_down),
+          ),
+          child: Text(
+            names.isEmpty ? t.pickSensor : names.join(', '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: names.isEmpty
+                ? theme.textTheme.titleMedium?.copyWith(color: theme.hintColor)
+                : theme.textTheme.titleMedium,
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          // Side by side when there is room, one above the other on phones.
+          if (c.maxWidth >= 520) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: cityMenu),
+                const SizedBox(width: 12),
+                Expanded(flex: 3, child: sensorMenu),
+              ],
+            );
+          }
+          return Column(
+            children: [cityMenu, const SizedBox(height: 8), sensorMenu],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A menu entry that is a whole panel: tapping inside it doesn't close the
+/// menu.
+class _MenuBody extends PopupMenuEntry<void> {
+  const _MenuBody({required this.child});
+
+  final Widget child;
+
+  @override
+  double get height => kMinInteractiveDimension;
+
+  @override
+  bool represents(void value) => false;
+
+  @override
+  State<_MenuBody> createState() => _MenuBodyState();
+}
+
+class _MenuBodyState extends State<_MenuBody> {
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile/widgets/history_controls.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/providers/home_place.dart';
 import 'package:mobile/core/services/api_client.dart';
@@ -169,16 +170,18 @@ void _size(WidgetTester tester, double width, [double height = 900]) {
   addTearDown(tester.view.reset);
 }
 
-final _dropdownHeader = find
-    .descendant(of: find.byType(ExpansionTile), matching: find.byType(ListTile))
-    .first;
+final _sensorField = find.descendant(
+  of: find.byType(MultiSensorPicker),
+  matching: find.byType(InputDecorator),
+);
 
-/// Opens the graphs' sensor dropdown, ticks [name] and closes it again.
+/// Opens the graphs' sensor menu, ticks [name] and closes it again.
 Future<void> _pickSensor(WidgetTester tester, String name) async {
-  await tester.tap(_dropdownHeader);
+  await tester.tap(_sensorField.last);
   await tester.pumpAndSettle();
-  await tester.tap(find.text(name));
-  await tester.tap(_dropdownHeader);
+  await tester.tap(find.text(name).last);
+  await tester.tapAt(const Offset(2, 2));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -612,8 +615,8 @@ void main() {
   );
 
   testWidgets(
-    'on a phone the sensor list is a closed dropdown and the graph gets '
-    'most of the screen',
+    'on a phone the sensors are picked from a menu like History, several at '
+    'once, and the graph gets most of the screen',
     (tester) async {
       _size(tester, 375, 620);
       final api = FakeApi();
@@ -621,14 +624,20 @@ void main() {
         await _app(GraphsScreen(api: api), prefs: await _prefs(), api: api),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Emek Zvulun a'), findsNothing);
-      await tester.tap(_dropdownHeader);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      await tester.tap(_sensorField.last);
       await tester.pumpAndSettle();
-      expect(find.byType(FilterChip).evaluate().length, 5); // the measures
-      await tester.tap(find.text('Emek Zvulun a'));
+      final boxes = find.byType(CheckboxListTile);
+      await tester.tap(boxes.at(0));
+      await tester.pumpAndSettle();
+      await tester.tap(boxes.at(1));
       await tester.pump(const Duration(milliseconds: 400));
-      await tester.tap(_dropdownHeader);
+      // Still open after two ticks.
+      expect(boxes, findsWidgets);
+      await tester.tapAt(const Offset(2, 2));
       await tester.pumpAndSettle();
+      expect(boxes, findsNothing);
+      expect(find.textContaining('2 selected'), findsOneWidget);
       expect(tester.getSize(find.byType(LineChart)).height, greaterThan(250));
       expect(tester.takeException(), isNull);
     },
