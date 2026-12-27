@@ -115,6 +115,8 @@ Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table,
 - Tester one-pager in English and Hebrew: `TESTER_GUIDE.md` (domain and feedback address to fill in). GO_LIVE_GUIDE steps 7 to 11 and "Updating after launch", and the lab guide's 6.5, 6.7 and 8.2 to 8.4, now use the kit.
 - Not done: a pinned Python lock file (the Docker image installs `requirements.txt` ranges); encrypting backups before upload (the B2 bucket's own encryption is on; the copies hold account password hashes); Docker images tagged per commit (a rollback rebuilds the old image, a few minutes). The database import from the Mac stays manual (lab guide 6.8).
 
+**Going live (December 2026, in progress)**: the lab's accounts are bought, and the repository is public under the `environmentalsensinglab` organisation. Domain: `air-city-sensing.org`. Place search now sends `PUBLIC_APP_URL` as its origin, so one MapTiler key limited to the domain serves both the map and the search. Next: replace the old keys, protect `main`, create the server (GO_LIVE_GUIDE steps 8 to 11).
+
 **Step 7: app stores (later)**: replace the placeholder app ID (`com.example.mobile`), Android signing, iOS privacy manifest, store listings in English and Hebrew. Android first, then iOS. Needs a D-U-N-S number and organization accounts (Google 25 USD once; Apple 99 USD per year, possible fee waiver).
 
 **Phase 10 cleanup** as a last small PR: stale `docs/`, dependency drift, `CURRENT_STATUS.md` (outdated), dead `.env` keys.

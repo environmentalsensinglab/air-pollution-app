@@ -7,6 +7,7 @@ MapTiler.
 
 import logging
 from typing import List, Optional
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
@@ -39,6 +40,17 @@ async def close_http_client() -> None:
     if _http is not None:
         await _http.aclose()
         _http = None
+
+
+def _site_headers() -> dict:
+    """
+    Say which site is asking. A MapTiler key limited to "allowed HTTP origins"
+    refuses a request without one, and a server sends none by itself.
+    """
+    parts = urlsplit(settings.public_app_url)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    return {"Origin": origin, "Referer": f"{origin}/"}
+
 
 SEARCH_CACHE_TTL = 24 * 3600
 MIN_QUERY_LENGTH = 2
@@ -97,7 +109,8 @@ async def search_places(
 
     async def lookup() -> list:
         response = await _client().get(
-            MAPTILER_GEOCODING_URL.format(query=query), params=params
+            MAPTILER_GEOCODING_URL.format(query=query), params=params,
+            headers=_site_headers(),
         )
         if response.status_code in (401, 403):
             # The key is wrong or restricted: a server problem, not the user's.
