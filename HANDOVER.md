@@ -123,6 +123,8 @@ Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table,
 
 **Phase 10 cleanup** as a last small PR: stale `docs/`, dependency drift, `CURRENT_STATUS.md` (outdated), dead `.env` keys.
 
+**Sensors that differ from their neighbours (December 2026)**: each measure (PM2.5 with AQI, PM10, temperature, humidity) is compared with the median of the 5 nearest working sensors within 5 km (at least 3). PM must be over 15 µg/m³ and over 50% away, temperature over 5 °C, humidity over 20 points (owner's "balanced" choice). The value is shown with a ≠ mark and left out of the map colors and the Home value. Worked out in the app (`outliers.dart`); nothing new is stored.
+
 ## 5. Risks to keep in mind
 
 - Phase 7 touches every authenticated path and the poller. Back up the database before running migrations.

@@ -38,7 +38,7 @@ const double _metersPerDegLat = 111320.0;
 /// The value a reading contributes to the surface for [parameter]. AQI is
 /// interpolated as PM2.5 (see [colorForSurfaceValue]).
 double? surfaceValueOf(Reading r, SensorParameter parameter) {
-  if (r.isUnhealthy) return null;
+  if (r.isUnhealthy || r.differs.contains(parameter)) return null;
   return parameter == SensorParameter.aqi ? r.pm25 : r.valueFor(parameter);
 }
 

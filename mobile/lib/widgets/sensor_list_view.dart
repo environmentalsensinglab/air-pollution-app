@@ -109,6 +109,12 @@ class SensorListView extends StatelessWidget {
                               ),
                             ),
                           ),
+                        if (differsNote(t, reading) case final note?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(note,
+                                style: Theme.of(context).textTheme.bodySmall),
+                          ),
                         const SizedBox(height: 6),
                         Text(
                           ltr('PM2.5 ${reading.pm25.toStringAsFixed(1)} µg/m³'

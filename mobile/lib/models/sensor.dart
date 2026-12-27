@@ -25,6 +25,17 @@ class Sensor {
     this.boxIds = const [],
   });
 
+  Sensor withReading(Reading reading) => Sensor(
+        id: id,
+        providerSensorId: providerSensorId,
+        name: name,
+        latitude: latitude,
+        longitude: longitude,
+        isActive: isActive,
+        latestReading: reading,
+        boxIds: boxIds,
+      );
+
   // Factory constructor to create from JSON API response
   factory Sensor.fromJson(Map<String, dynamic> json) {
     return Sensor(

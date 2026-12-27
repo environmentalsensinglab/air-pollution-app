@@ -10,7 +10,8 @@ import 'package:mobile/models/reading.dart';
 import 'package:mobile/models/sensor.dart';
 
 /// Fill color for a reading's AQI: the gradient color, or gray when inactive.
-Color aqiFillColor(Reading r) => r.isUnhealthy
+Color aqiFillColor(Reading r) =>
+    r.isUnhealthy || r.differs.contains(SensorParameter.aqi)
     ? kInactiveGray
     : colorForParameter(SensorParameter.aqi, r.aqiValue.toDouble());
 
@@ -57,6 +58,16 @@ String? statusReason(AppLocalizations t, Reading r) {
       .toList();
   if (texts.isNotEmpty) return texts.join('; ');
   return r.healthReason; // older server: English text
+}
+
+/// "Very different from nearby sensors: ...", or null when nothing is.
+String? differsNote(AppLocalizations t, Reading r) {
+  if (r.differs.isEmpty) return null;
+  final measures = [
+    for (final p in SensorParameter.values)
+      if (r.differs.contains(p)) t.parameterLabel(p),
+  ].join(', ');
+  return t.differsFromNearby(measures);
 }
 
 /// Square AQI value badge with contrast-picked text.
@@ -122,8 +133,15 @@ class StatusBlock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (reading.healthStatus == 'ok') return const SizedBox.shrink();
     final t = AppLocalizations.of(context);
+    final note = differsNote(t, reading);
+    if (reading.healthStatus == 'ok') {
+      if (note == null) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Text(note, style: Theme.of(context).textTheme.bodyMedium),
+      );
+    }
     final color = statusColor(context, reading.healthStatus);
     final reason = statusReason(t, reading);
     return Padding(
@@ -141,6 +159,8 @@ class StatusBlock extends StatelessWidget {
           ),
           if (reason != null)
             Text(reason, style: Theme.of(context).textTheme.bodyMedium),
+          if (note != null)
+            Text(note, style: Theme.of(context).textTheme.bodyMedium),
         ],
       ),
     );
@@ -180,5 +200,7 @@ String sensorSemanticLabel(
           (reason != null ? ': $reason' : ''),
     );
   }
+  final note = differsNote(t, reading);
+  if (note != null) parts.add(note);
   return parts.join(', ');
 }

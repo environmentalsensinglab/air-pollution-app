@@ -49,6 +49,8 @@ class AppLocalizations {
       'panLater': 'Later',
       'zoomReset': 'Show the whole range',
       'markerHint': 'Opens details',
+      'differsFromNearby':
+          'Very different from nearby sensors: {m}. Not used in the map colors or the Home value.',
       'legendRange': 'from {a} to {b}',
       'legalTitle': 'Legal and accessibility',
       'privacyPolicy': 'Privacy policy',
@@ -596,6 +598,8 @@ class AppLocalizations {
       'panLater': 'מאוחר יותר',
       'zoomReset': 'הצגת הטווח כולו',
       'markerHint': 'פותח פרטים',
+      'differsFromNearby':
+          'שונה מאוד מהחיישנים שבסביבה: {m}. לא נכלל בצבעי המפה ובערך שבמסך הבית.',
       'legendRange': 'מ-{a} עד {b}',
       'legalTitle': 'משפטי ונגישות',
       'privacyPolicy': 'מדיניות פרטיות',
@@ -1149,6 +1153,8 @@ class AppLocalizations {
   String get panLater => _t('panLater');
   String get zoomReset => _t('zoomReset');
   String get markerHint => _t('markerHint');
+  String differsFromNearby(String measures) =>
+      _t('differsFromNearby').replaceAll('{m}', measures);
   String legendRange(String a, String b) =>
       _t('legendRange').replaceAll('{a}', a).replaceAll('{b}', b);
   String get legalTitle => _t('legalTitle');
