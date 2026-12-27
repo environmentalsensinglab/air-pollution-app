@@ -117,7 +117,7 @@ Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table,
 
 **Going live (December 2026, in progress)**: the lab's accounts are bought, and the repository is public under the `environmentalsensinglab` organisation. Domain: `air-city-sensing.org`. Place search now sends `PUBLIC_APP_URL` as its origin, so one MapTiler key limited to the domain serves both the map and the search. Next: replace the old keys, protect `main`, create the server (GO_LIVE_GUIDE steps 8 to 11).
 
-**First fixes from phones (December 2026)**: on the Graphs tab the sensor list is a closed dropdown and on phones the page scrolls so the chart gets most of the screen. On maps one finger moves and two fingers zoom; a finger iPhone Safari forgets to report as lifted is cancelled (`stale_touches.dart`). To confirm on the owner's iPhone.
+**First fixes from phones (December 2026)**: on the Graphs tab sensors are picked from city and sensor dropdowns like History's (several can be ticked), and on phones the page scrolls so the chart gets most of the screen. On maps one finger moves and two fingers zoom; a finger iPhone Safari forgets to report as lifted is cancelled (`stale_touches.dart`). To confirm on the owner's iPhone.
 
 **CI port clash (December 2026)**: some GitHub `ubuntu-26.04` runners have their own proxy on `127.0.0.2:443` ([runner-images 15496](https://github.com/actions/runner-images/issues/15496)), so `production-stack` sometimes failed with port 443 "address already in use". The test now publishes the web server on `127.0.0.1` only (production unchanged), CI holds `127.0.0.2:443` on every run to prove it, and a failure prints the listening ports.
 

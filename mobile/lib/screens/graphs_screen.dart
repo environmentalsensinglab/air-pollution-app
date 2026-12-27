@@ -370,7 +370,7 @@ class _GraphsScreenState extends State<GraphsScreen> {
                 ],
               ),
             ),
-            GroupedSensorPicker(
+            MultiSensorPicker(
               sensors: provider.sensors,
               boxes: provider.boxes,
               selected: _sensorIds,
