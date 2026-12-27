@@ -54,6 +54,10 @@ class Reading {
   /// Structured reasons ({code, ...params}) the app translates itself.
   final List<Map<String, dynamic>> healthReasons;
 
+  /// Measures on which this sensor differs from the sensors around it (worked
+  /// out in the app, see `outliers.dart`).
+  final Set<SensorParameter> differs;
+
   Reading({
     required this.id,
     required this.sensorId,
@@ -87,6 +91,7 @@ class Reading {
     this.healthStatus = 'ok',
     this.healthReason,
     this.healthReasons = const [],
+    this.differs = const {},
   });
 
   /// Read a numeric value from the first key present (handles both key styles).
@@ -157,6 +162,42 @@ class Reading {
         'health_status': healthStatus,
         'health_reason': healthReason,
       };
+
+  Reading withDiffers(Set<SensorParameter> differs) => Reading(
+        id: id,
+        sensorId: sensorId,
+        timestamp: timestamp,
+        pm25: pm25,
+        pm25TenMin: pm25TenMin,
+        aqi10Min: aqi10Min,
+        pm25A: pm25A,
+        pm25B: pm25B,
+        pm25Atm: pm25Atm,
+        pm25Cf1: pm25Cf1,
+        pm25Corrected: pm25Corrected,
+        pm10: pm10,
+        pm10A: pm10A,
+        pm10B: pm10B,
+        pm1: pm1,
+        aqiValue: aqiValue,
+        aqiCategory: aqiCategory,
+        aqiColor: aqiColor,
+        temperatureCelsius: temperatureCelsius,
+        temperatureA: temperatureA,
+        temperatureB: temperatureB,
+        humidity: humidity,
+        humidityA: humidityA,
+        humidityB: humidityB,
+        pressure: pressure,
+        channelDisagreement: channelDisagreement,
+        channelAStatus: channelAStatus,
+        channelBStatus: channelBStatus,
+        confidence: confidence,
+        healthStatus: healthStatus,
+        healthReason: healthReason,
+        healthReasons: healthReasons,
+        differs: differs,
+      );
 
   /// True when the sensor's data should not be trusted for map coloring.
   bool get isUnhealthy =>

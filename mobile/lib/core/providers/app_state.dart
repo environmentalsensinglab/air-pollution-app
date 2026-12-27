@@ -3,6 +3,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/utils/document_language.dart';
+import 'package:mobile/core/utils/outliers.dart';
 import 'package:mobile/models/place_suggestion.dart';
 import 'package:mobile/models/polling_box.dart';
 import 'package:mobile/models/sensor.dart';
@@ -92,7 +93,7 @@ class SensorProvider extends ChangeNotifier {
       notifyListeners();
     }
     try {
-      _sensors = await _apiClient.fetchLatestReadings();
+      _sensors = markOutliers(await _apiClient.fetchLatestReadings());
       // Boxes change rarely; a failure here must not hide fresh readings.
       final fetchedAt = _boxesFetchedAt;
       if (fetchedAt == null || DateTime.now().difference(fetchedAt) > boxesMaxAge) {

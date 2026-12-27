@@ -85,22 +85,31 @@ class PlaceNow {
 PlaceNow? estimateAtPoint(List<Sensor> sensors, double lat, double lon) {
   final working = [
     for (final s in sensors)
-      if (s.latestReading != null && !s.latestReading!.isUnhealthy) s,
+      if (s.latestReading != null &&
+          !s.latestReading!.isUnhealthy &&
+          !s.latestReading!.differs.contains(SensorParameter.pm25))
+        s,
   ];
   if (working.isEmpty) return null;
-  List<SurfaceSample> samples(double? Function(Reading r) of) => [
-        for (final s in working)
-          if (of(s.latestReading!) != null)
-            SurfaceSample(s.latitude, s.longitude, of(s.latestReading!)!),
+  // Each measure leaves out the sensors that are off on that measure.
+  List<SurfaceSample> samples(SensorParameter p) => [
+        for (final s in sensors)
+          if (s.latestReading != null &&
+              !s.latestReading!.isUnhealthy &&
+              !s.latestReading!.differs.contains(p) &&
+              s.latestReading!.valueFor(p) != null)
+            SurfaceSample(
+                s.latitude, s.longitude, s.latestReading!.valueFor(p)!),
       ];
-  final pm = interpolateAt(samples((r) => r.pm25), lat, lon);
+  final pm = interpolateAt(samples(SensorParameter.pm25), lat, lon);
   if (pm == null) return null;
   final used = working.length < kSurfaceNeighbours ? working.length : kSurfaceNeighbours;
   final near = nearestSensors(working, lat, lon, count: used);
   return PlaceNow(
     pm25: pm,
-    temperature: interpolateAt(samples((r) => r.temperatureCelsius), lat, lon),
-    humidity: interpolateAt(samples((r) => r.humidity), lat, lon),
+    temperature:
+        interpolateAt(samples(SensorParameter.temperature), lat, lon),
+    humidity: interpolateAt(samples(SensorParameter.humidity), lat, lon),
     sensorCount: used,
     updated: near
         .map((n) => n.sensor.latestReading!.timestamp)
@@ -125,7 +134,17 @@ PlaceNow? estimateAtSensor(Sensor sensor) {
 /// The sensors whose history the Home tab asks for: the one followed sensor,
 /// or the ones the map blends at a point.
 List<Sensor> sensorsForHistory(List<Sensor> sensors, double lat, double lon) =>
-    nearestSensors(sensors, lat, lon, count: kSurfaceNeighbours)
+    nearestSensors(
+      [
+        for (final s in sensors)
+          if (!(s.latestReading?.differs.contains(SensorParameter.pm25) ??
+              false))
+            s,
+      ],
+      lat,
+      lon,
+      count: kSurfaceNeighbours,
+    )
         .map((n) => n.sensor)
         .toList();
 
@@ -256,16 +275,22 @@ PlaceNow? estimateForArea(List<Sensor> sensors) {
       if (s.latestReading != null && !s.latestReading!.isUnhealthy) s.latestReading!,
   ];
   if (working.isEmpty) return null;
-  double? mean(double? Function(Reading r) of) {
-    final xs = [for (final r in working) ?of(r)];
+  double? mean(SensorParameter p) {
+    final xs = [
+      for (final r in working)
+        if (!r.differs.contains(p)) ?r.valueFor(p),
+    ];
     return xs.isEmpty ? null : xs.reduce((a, b) => a + b) / xs.length;
   }
 
   return PlaceNow(
-    pm25: mean((r) => r.pm25)!,
-    temperature: mean((r) => r.temperatureCelsius),
-    humidity: mean((r) => r.humidity),
-    sensorCount: working.length,
+    // A median-based mark can never cover every sensor, so there is a value.
+    pm25: mean(SensorParameter.pm25)!,
+    temperature: mean(SensorParameter.temperature),
+    humidity: mean(SensorParameter.humidity),
+    sensorCount: working
+        .where((r) => !r.differs.contains(SensorParameter.pm25))
+        .length,
     updated: working.map((r) => r.timestamp).reduce((a, b) => a.isBefore(b) ? a : b),
   );
 }

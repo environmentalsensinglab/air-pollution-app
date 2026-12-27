@@ -528,7 +528,8 @@ class _MapScreenState extends State<MapScreen> {
                     : reading.valueFor(param);
                 // Stale, unreliable and offline sensors are gray: their number
                 // is not a current reading of the air.
-                final color = (value == null || reading.isUnhealthy)
+                final differs = reading.differs.contains(param);
+                final color = (value == null || reading.isUnhealthy || differs)
                     ? kInactiveGray
                     : colorForParameter(param, value);
                 final label = value == null
@@ -561,6 +562,7 @@ class _MapScreenState extends State<MapScreen> {
                         color: color,
                         label: label,
                         status: status,
+                        differs: differs,
                       ),
                     ),
                   ),
@@ -647,11 +649,13 @@ class _SensorMarker extends StatelessWidget {
     required this.color,
     required this.label,
     required this.status,
+    required this.differs,
   });
 
   final Color color;
   final String label;
   final String status;
+  final bool differs;
 
   @override
   Widget build(BuildContext context) {
@@ -667,6 +671,15 @@ class _SensorMarker extends StatelessWidget {
         style: TextStyle(
           color: surface,
           fontSize: 11,
+          fontWeight: FontWeight.w900,
+        ),
+      );
+    } else if (differs) {
+      badge = Text(
+        '\u2260',
+        style: TextStyle(
+          color: surface,
+          fontSize: 12,
           fontWeight: FontWeight.w900,
         ),
       );
