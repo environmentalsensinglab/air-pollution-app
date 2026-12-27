@@ -119,6 +119,8 @@ Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table,
 
 **First fixes from phones (December 2026)**: on the Graphs tab the sensor list is a closed dropdown and on phones the page scrolls so the chart gets most of the screen. On maps one finger moves and two fingers zoom; a finger iPhone Safari forgets to report as lifted is cancelled (`stale_touches.dart`). To confirm on the owner's iPhone.
 
+**CI port clash (December 2026)**: some GitHub `ubuntu-26.04` runners have their own proxy on `127.0.0.2:443` ([runner-images 15496](https://github.com/actions/runner-images/issues/15496)), so `production-stack` sometimes failed with port 443 "address already in use". The test now publishes the web server on `127.0.0.1` only (production unchanged), CI holds `127.0.0.2:443` on every run to prove it, and a failure prints the listening ports.
+
 **Step 7: app stores (later)**: replace the placeholder app ID (`com.example.mobile`), Android signing, iOS privacy manifest, store listings in English and Hebrew. Android first, then iOS. Needs a D-U-N-S number and organization accounts (Google 25 USD once; Apple 99 USD per year, possible fee waiver).
 
 **Phase 10 cleanup** as a last small PR: stale `docs/`, dependency drift, `CURRENT_STATUS.md` (outdated), dead `.env` keys.

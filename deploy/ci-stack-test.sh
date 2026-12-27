@@ -45,6 +45,16 @@ PUBLIC_APP_URL=https://air.example.org
 EMAIL_BACKEND=console
 EOF
 
+step "publish the web server's ports on this machine only"
+# Some GitHub runners have a proxy of their own on 127.0.0.2:443, so publishing
+# 443 on every address fails with "address already in use". 127.0.0.1 alone does
+# not clash, and is all this test uses. Only this throwaway checkout changes:
+# production publishes on every address.
+sed -i.orig -E 's/^( *- ")((80:80|443:443|443:443\/udp)")/\1127.0.0.1:\2/' docker-compose.prod.yml
+rm docker-compose.prod.yml.orig
+[ "$(grep -c '^ *- "127\.0\.0\.1:' docker-compose.prod.yml)" = 3 ] \
+  || fail "the published ports in docker-compose.prod.yml are not as expected"
+
 step "web build packed as GitHub's deploy packs it"
 pack="$(mktemp -d)"
 cp -R "$WEB_BUILD/." "$pack/"

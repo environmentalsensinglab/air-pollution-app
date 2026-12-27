@@ -81,11 +81,22 @@ jobs:
           name: web-build
           path: /tmp/web
       - run: sudo apt-get install -y -q brotli
+      # Some runners already have a GitHub proxy on 127.0.0.2:443. Hold that
+      # address on every runner, so the test always meets the harder case.
+      - name: Hold 127.0.0.2:443, as some runners do
+        run: |
+          sudo systemd-run --quiet --unit=hold-443 python3 -c \
+            'import signal, socket; s = socket.create_server(("127.0.0.2", 443)); signal.pause()'
+          sleep 2
+          sudo ss -ltnp
+          sudo ss -ltnH 'src 127.0.0.2:443' | grep -q LISTEN
       - name: Deploy, check, break, roll back
         run: deploy/ci-stack-test.sh /tmp/web
       - name: Logs
         if: failure()
-        run: docker compose -p air -f docker-compose.prod.yml --env-file .env.prod logs --tail 80
+        run: |
+          sudo ss -ltnup
+          docker compose -p air -f docker-compose.prod.yml --env-file .env.prod logs --tail 80
 
   # The repository is public: fail if a key, password or token is added.
   # Scans the commits this push or pull request adds, and every tracked file.
