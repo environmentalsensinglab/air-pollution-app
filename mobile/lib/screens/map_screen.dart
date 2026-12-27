@@ -15,6 +15,7 @@ import 'package:mobile/core/services/api_client.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/theme/app_theme.dart';
 import 'package:mobile/core/utils/color_scales.dart';
+import 'package:mobile/core/utils/map_interaction.dart';
 import 'package:mobile/core/utils/surface.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/models/place_suggestion.dart';
@@ -470,6 +471,7 @@ class _MapScreenState extends State<MapScreen> {
             initialZoom: AppConstants.defaultMapZoom,
             minZoom: AppConstants.mapMinZoom,
             maxZoom: AppConstants.mapMaxZoom,
+            interactionOptions: kMapInteraction,
           ),
           children: [
             TileLayer(
@@ -892,10 +894,17 @@ class _SurfacePainter extends CustomPainter {
       ..filterQuality = FilterQuality.low; // bilinear: smooth, no grid lines
     // All boxes are drawn into ONE layer and the opacity is applied to the
     // layer as a whole, so where two boxes overlap the color is not doubled.
-    canvas.saveLayer(
-      Offset.zero & size,
-      Paint()..color = Color.fromRGBO(0, 0, 0, _surfaceOpacity),
-    );
+    // A layer the size of the screen is costly on phones, and one box has
+    // nothing to overlap: its image is simply drawn see-through.
+    final layered = images.length > 1;
+    if (layered) {
+      canvas.saveLayer(
+        Offset.zero & size,
+        Paint()..color = Color.fromRGBO(0, 0, 0, _surfaceOpacity),
+      );
+    } else {
+      imagePaint.color = const Color.fromRGBO(0, 0, 0, _surfaceOpacity);
+    }
     for (final box in boxes) {
       final img = images[box.id];
       if (img == null) continue;
@@ -908,7 +917,7 @@ class _SurfacePainter extends CustomPainter {
         imagePaint,
       );
     }
-    canvas.restore();
+    if (layered) canvas.restore();
   }
 
   @override

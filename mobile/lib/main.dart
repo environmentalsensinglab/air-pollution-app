@@ -10,6 +10,7 @@ import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/providers/app_state.dart';
 import 'package:mobile/core/providers/home_place.dart';
 import 'package:mobile/core/theme/app_theme.dart';
+import 'package:mobile/core/utils/stale_touches.dart';
 import 'package:mobile/l10n/app_localizations.dart';
 import 'package:mobile/screens/account/link_password_screen.dart';
 import 'package:mobile/screens/home_screen.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
   // finds a hidden "enable accessibility" button; screen reader users should
   // not have to.
   if (kIsWeb) SemanticsBinding.instance.ensureSemantics();
+  if (kIsWeb) StaleTouchGuard().start();
   registerBundledLicenses(rootBundle.loadString);
   // Loaded before the first frame so a saved language never flashes English.
   final prefs = await SharedPreferences.getInstance();

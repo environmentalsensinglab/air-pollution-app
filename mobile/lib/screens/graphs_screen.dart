@@ -339,48 +339,73 @@ class _GraphsScreenState extends State<GraphsScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          HistoryControls(
-            selection: _selection,
-            onChanged: (s) {
-              setState(() => _selection = s);
-              _scheduleReload();
-            },
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                for (final p in SensorParameter.values)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 6),
-                    child: FilterChip(
-                      label: Text(
-                        AppLocalizations.of(context).parameterLabel(p),
-                      ),
-                      selected: _parameters.contains(p),
-                      onSelected: (sel) => setState(() {
-                        sel ? _parameters.add(p) : _parameters.remove(p);
-                      }),
-                    ),
-                  ),
-              ],
+      body: LayoutBuilder(
+        builder: (context, page) {
+          final controls = <Widget>[
+            HistoryControls(
+              selection: _selection,
+              onChanged: (s) {
+                setState(() => _selection = s);
+                _scheduleReload();
+              },
             ),
-          ),
-          GroupedSensorPicker(
-            sensors: provider.sensors,
-            boxes: provider.boxes,
-            selected: _sensorIds,
-            onChanged: (ids) {
-              setState(() => _sensorIds = ids);
-              _scheduleReload();
-            },
-          ),
-          const Divider(height: 1),
-          Expanded(child: _buildChart(t, provider)),
-        ],
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  for (final p in SensorParameter.values)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: FilterChip(
+                        label: Text(
+                          AppLocalizations.of(context).parameterLabel(p),
+                        ),
+                        selected: _parameters.contains(p),
+                        onSelected: (sel) => setState(() {
+                          sel ? _parameters.add(p) : _parameters.remove(p);
+                        }),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            GroupedSensorPicker(
+              sensors: provider.sensors,
+              boxes: provider.boxes,
+              selected: _sensorIds,
+              onChanged: (ids) {
+                setState(() => _sensorIds = ids);
+                _scheduleReload();
+              },
+            ),
+            const Divider(height: 1),
+          ];
+          // On a phone the controls leave too little room for the chart, so
+          // the page scrolls and the chart gets most of a screen of its own.
+          if (page.maxWidth < 600 || page.maxHeight < 700) {
+            return SingleChildScrollView(
+              child: Column(
+                children: [
+                  ...controls,
+                  SizedBox(
+                    // Just the hint until there is something to draw.
+                    height: _sensorIds.isEmpty || _parameters.isEmpty
+                        ? 120
+                        : math.max(420, page.maxHeight * 0.8),
+                    child: _buildChart(t, provider),
+                  ),
+                ],
+              ),
+            );
+          }
+          return Column(
+            children: [
+              ...controls,
+              Expanded(child: _buildChart(t, provider)),
+            ],
+          );
+        },
       ),
     );
   }
@@ -742,7 +767,16 @@ class _GraphsScreenState extends State<GraphsScreen> {
         ),
         Padding(
           padding: const EdgeInsets.all(8),
-          child: Wrap(spacing: 12, runSpacing: 4, children: legend),
+          // Many lines scroll in the legend instead of squeezing the chart.
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 80),
+            child: SingleChildScrollView(
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(spacing: 12, runSpacing: 4, children: legend),
+              ),
+            ),
+          ),
         ),
       ],
     );

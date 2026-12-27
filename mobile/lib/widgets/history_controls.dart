@@ -27,13 +27,12 @@ class HistorySelection {
     DateTime? customStart,
     DateTime? customEnd,
     Averaging? averaging,
-  }) =>
-      HistorySelection(
-        preset: preset ?? this.preset,
-        customStart: customStart ?? this.customStart,
-        customEnd: customEnd ?? this.customEnd,
-        averaging: averaging ?? this.averaging,
-      );
+  }) => HistorySelection(
+    preset: preset ?? this.preset,
+    customStart: customStart ?? this.customStart,
+    customEnd: customEnd ?? this.customEnd,
+    averaging: averaging ?? this.averaging,
+  );
 
   /// Start and end in UTC. Presets end "now".
   ({DateTime start, DateTime end}) resolve(DateTime now) {
@@ -45,7 +44,7 @@ class HistorySelection {
     final end = now.toUtc();
     return (
       start: end.subtract(preset.duration ?? const Duration(hours: 24)),
-      end: end
+      end: end,
     );
   }
 
@@ -114,17 +113,22 @@ class HistoryControls extends StatelessWidget {
     final picked = await showDialog<({DateTime start, DateTime end})>(
       context: context,
       builder: (_) => _CustomRangeDialog(
-        initialStart: selection.customStart?.toLocal() ??
+        initialStart:
+            selection.customStart?.toLocal() ??
             DateTime.now().subtract(const Duration(hours: 24)),
         initialEnd: selection.customEnd?.toLocal() ?? DateTime.now(),
       ),
     );
     if (picked == null) return;
-    onChanged(_withFittingAveraging(selection.copyWith(
-      preset: RangePreset.custom,
-      customStart: picked.start,
-      customEnd: picked.end,
-    )));
+    onChanged(
+      _withFittingAveraging(
+        selection.copyWith(
+          preset: RangePreset.custom,
+          customStart: picked.start,
+          customEnd: picked.end,
+        ),
+      ),
+    );
   }
 
   @override
@@ -141,16 +145,20 @@ class HistoryControls extends StatelessWidget {
         children: [
           for (final p in RangePreset.values)
             ChoiceChip(
-              label: Text(p == RangePreset.custom &&
-                      selection.preset == RangePreset.custom
-                  ? '${formatDateTime(context, r.start)} - ${formatDateTime(context, r.end)}'
-                  : _presetLabel(t, p)),
+              label: Text(
+                p == RangePreset.custom &&
+                        selection.preset == RangePreset.custom
+                    ? '${formatDateTime(context, r.start)} - ${formatDateTime(context, r.end)}'
+                    : _presetLabel(t, p),
+              ),
               selected: selection.preset == p,
               onSelected: (_) {
                 if (p == RangePreset.custom) {
                   _pickCustom(context);
                 } else {
-                  onChanged(_withFittingAveraging(selection.copyWith(preset: p)));
+                  onChanged(
+                    _withFittingAveraging(selection.copyWith(preset: p)),
+                  );
                 }
               },
             ),
@@ -162,8 +170,10 @@ class HistoryControls extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(t.averaging,
-                    style: Theme.of(context).textTheme.labelMedium),
+                Text(
+                  t.averaging,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
                 DropdownButton<Averaging>(
                   value: selection.averaging,
                   isExpanded: true,
@@ -180,7 +190,9 @@ class HistoryControls extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: averagingAllowed(a, span)
                               ? null
-                              : TextStyle(color: Theme.of(context).disabledColor),
+                              : TextStyle(
+                                  color: Theme.of(context).disabledColor,
+                                ),
                         ),
                       ),
                   ],
@@ -198,8 +210,10 @@ class HistoryControls extends StatelessWidget {
 }
 
 class _CustomRangeDialog extends StatefulWidget {
-  const _CustomRangeDialog(
-      {required this.initialStart, required this.initialEnd});
+  const _CustomRangeDialog({
+    required this.initialStart,
+    required this.initialEnd,
+  });
   final DateTime initialStart;
   final DateTime initialEnd;
 
@@ -250,14 +264,18 @@ class _CustomRangeDialogState extends State<_CustomRangeDialog> {
           if (!valid)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(t.invalidRange,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              child: Text(
+                t.invalidRange,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ),
         ],
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(t.cancel),
+        ),
         FilledButton(
           onPressed: valid
               ? () => Navigator.pop(context, (start: _start, end: _end))
@@ -308,10 +326,11 @@ class GroupedSensorPicker extends StatelessWidget {
     final groups = <(String, List<Sensor>)>[];
     for (final b in boxes) {
       final inBox = sensors.where((s) => s.boxIds.contains(b.id)).toList();
-      if (inBox.isNotEmpty) groups.add((b.name, inBox));
+      if (inBox.isNotEmpty) {
+        groups.add((b.name, inBox..sort((a, b) => a.name.compareTo(b.name))));
+      }
     }
-    final rest =
-        sensors.where((s) => !s.boxIds.any(known.contains)).toList();
+    final rest = sensors.where((s) => !s.boxIds.any(known.contains)).toList();
     if (rest.isNotEmpty) groups.add((t.allBoxes, rest));
     return groups;
   }
@@ -330,55 +349,95 @@ class GroupedSensorPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppLocalizations.of(context);
     final groups = _groups(t);
+    // Closed to begin with, and never taller than part of the screen: the list
+    // scrolls inside, so the chart below keeps its room. On a phone it is one
+    // sensor per line; wider screens have room for chips.
+    final size = MediaQuery.sizeOf(context);
+    final narrow = size.width < 600;
     return ExpansionTile(
       tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-      initiallyExpanded: selected.isEmpty,
       title: Text('${t.selectSensors} · ${t.sensorsSelected(selected.length)}'),
       children: [
-        for (final (name, list) in groups)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: size.height * 0.35),
+          child: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(name,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w700)),
+                for (final (name, list) in groups)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _groupHeader(context, t, name, list),
+                        if (narrow)
+                          for (final s in list)
+                            CheckboxListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: Text(
+                                s.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              value: selected.contains(s.id),
+                              onChanged: (on) => _toggle(s.id, on ?? false),
+                            )
+                        else
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 0,
+                            children: [
+                              for (final s in list)
+                                FilterChip(
+                                  label: Text(
+                                    s.name,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  selected: selected.contains(s.id),
+                                  onSelected: (on) => _toggle(s.id, on),
+                                ),
+                            ],
+                          ),
+                      ],
                     ),
-                    if (multi) ...[
-                      TextButton(
-                        onPressed: () =>
-                            onChanged({...selected, ...list.map((s) => s.id)}),
-                        child: Text(t.selectAll),
-                      ),
-                      TextButton(
-                        onPressed: () => onChanged(selected
-                            .difference(list.map((s) => s.id).toSet())),
-                        child: Text(t.clearAll),
-                      ),
-                    ],
-                  ],
-                ),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 0,
-                  children: [
-                    for (final s in list)
-                      FilterChip(
-                        label: Text(s.name, overflow: TextOverflow.ellipsis),
-                        selected: selected.contains(s.id),
-                        onSelected: (on) => _toggle(s.id, on),
-                      ),
-                  ],
-                ),
+                  ),
               ],
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _groupHeader(
+    BuildContext context,
+    AppLocalizations t,
+    String name,
+    List<Sensor> list,
+  ) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            name,
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (multi) ...[
+          TextButton(
+            onPressed: () => onChanged({...selected, ...list.map((s) => s.id)}),
+            child: Text(t.selectAll),
+          ),
+          TextButton(
+            onPressed: () =>
+                onChanged(selected.difference(list.map((s) => s.id).toSet())),
+            child: Text(t.clearAll),
+          ),
+        ],
       ],
     );
   }
@@ -410,9 +469,9 @@ class _CitySensorPickerState extends State<CitySensorPicker> {
 
   /// Cities that have at least one sensor, in the server's order.
   List<PollingBox> get _cities => [
-        for (final b in widget.boxes)
-          if (widget.sensors.any((s) => s.boxIds.contains(b.id))) b,
-      ];
+    for (final b in widget.boxes)
+      if (widget.sensors.any((s) => s.boxIds.contains(b.id))) b,
+  ];
 
   List<Sensor> _sensorsIn(String? city) =>
       widget.sensors.where((s) => s.boxIds.contains(city)).toList()
@@ -438,14 +497,19 @@ class _CitySensorPickerState extends State<CitySensorPicker> {
     final cities = _cities;
     final city = _effectiveCity();
     final inCity = _sensorsIn(city);
-    final selected = inCity.any((s) => s.id == widget.selected) ? widget.selected : null;
+    final selected = inCity.any((s) => s.id == widget.selected)
+        ? widget.selected
+        : null;
     final cityMenu = DropdownButtonFormField<String>(
       initialValue: city,
       isExpanded: true,
       decoration: InputDecoration(labelText: t.cityLabel),
       items: [
         for (final c in cities)
-          DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis)),
+          DropdownMenuItem(
+            value: c.id,
+            child: Text(c.name, overflow: TextOverflow.ellipsis),
+          ),
       ],
       onChanged: (v) => setState(() => _city = v),
     );
@@ -459,7 +523,10 @@ class _CitySensorPickerState extends State<CitySensorPicker> {
       hint: Text(t.pickSensor),
       items: [
         for (final s in inCity)
-          DropdownMenuItem(value: s.id, child: Text(s.name, overflow: TextOverflow.ellipsis)),
+          DropdownMenuItem(
+            value: s.id,
+            child: Text(s.name, overflow: TextOverflow.ellipsis),
+          ),
       ],
       onChanged: (v) {
         if (v != null) widget.onChanged(v);
@@ -467,20 +534,24 @@ class _CitySensorPickerState extends State<CitySensorPicker> {
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      child: LayoutBuilder(builder: (context, c) {
-        // Side by side when there is room, one above the other on phones.
-        if (c.maxWidth >= 520) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 2, child: cityMenu),
-              const SizedBox(width: 12),
-              Expanded(flex: 3, child: sensorMenu),
-            ],
+      child: LayoutBuilder(
+        builder: (context, c) {
+          // Side by side when there is room, one above the other on phones.
+          if (c.maxWidth >= 520) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: cityMenu),
+                const SizedBox(width: 12),
+                Expanded(flex: 3, child: sensorMenu),
+              ],
+            );
+          }
+          return Column(
+            children: [cityMenu, const SizedBox(height: 8), sensorMenu],
           );
-        }
-        return Column(children: [cityMenu, const SizedBox(height: 8), sensorMenu]);
-      }),
+        },
+      ),
     );
   }
 }

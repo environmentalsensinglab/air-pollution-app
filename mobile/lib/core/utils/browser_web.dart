@@ -91,3 +91,21 @@ Future<bool> promptInstall() async {
 }
 
 String get userAgent => (_navigator['userAgent'] as JSString?)?.toDart ?? '';
+
+/// Calls [report] with the number of fingers on the screen at each new touch,
+/// as the browser counts them.
+void onFingersDown(void Function(int fingers) report) {
+  void listener(JSObject event) {
+    final touches = event['touches'] as JSObject?;
+    if (touches != null) report((touches['length'] as JSNumber).toDartInt);
+  }
+
+  _window.callMethod<JSAny?>(
+    'addEventListener'.toJS,
+    'touchstart'.toJS,
+    listener.toJS,
+    JSObject()
+      ..['capture'] = true.toJS
+      ..['passive'] = true.toJS,
+  );
+}

@@ -117,6 +117,8 @@ Done and merged: Phases 0 to 6 (data accuracy, map and colors, graphs and table,
 
 **Going live (December 2026, in progress)**: the lab's accounts are bought, and the repository is public under the `environmentalsensinglab` organisation. Domain: `air-city-sensing.org`. Place search now sends `PUBLIC_APP_URL` as its origin, so one MapTiler key limited to the domain serves both the map and the search. Next: replace the old keys, protect `main`, create the server (GO_LIVE_GUIDE steps 8 to 11).
 
+**First fixes from phones (December 2026)**: on the Graphs tab the sensor list is a closed dropdown and on phones the page scrolls so the chart gets most of the screen. On maps one finger moves and two fingers zoom; a finger iPhone Safari forgets to report as lifted is cancelled (`stale_touches.dart`). To confirm on the owner's iPhone.
+
 **Step 7: app stores (later)**: replace the placeholder app ID (`com.example.mobile`), Android signing, iOS privacy manifest, store listings in English and Hebrew. Android first, then iOS. Needs a D-U-N-S number and organization accounts (Google 25 USD once; Apple 99 USD per year, possible fee waiver).
 
 **Phase 10 cleanup** as a last small PR: stale `docs/`, dependency drift, `CURRENT_STATUS.md` (outdated), dead `.env` keys.

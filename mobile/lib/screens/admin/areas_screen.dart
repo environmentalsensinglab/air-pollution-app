@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
+import 'package:mobile/core/utils/map_interaction.dart';
 import 'package:mobile/core/admin/admin_api.dart';
 import 'package:mobile/core/auth/auth_provider.dart';
 import 'package:mobile/core/config/constants.dart';
@@ -332,6 +333,7 @@ class _AreaEditorState extends State<AreaEditor> {
                 padding: const EdgeInsets.all(32)),
         minZoom: AppConstants.mapMinZoom,
         maxZoom: AppConstants.mapMaxZoom,
+        interactionOptions: kMapInteraction,
         onTap: (_, p) => _tap(p),
       ),
       children: [
