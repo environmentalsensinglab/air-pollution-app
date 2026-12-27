@@ -90,7 +90,7 @@ class FakeResponse:
 
 @pytest.fixture
 def client(monkeypatch):
-    store, calls, responses = {}, [], []
+    store, calls, responses, sent_headers = {}, [], [], []
 
     async def fake_get_or_set(key, factory, ttl=None, cache_if=None):
         if key in store:
@@ -107,8 +107,9 @@ def client(monkeypatch):
         async def aclose(self):
             pass
 
-        async def get(self, url, params=None):
+        async def get(self, url, params=None, headers=None):
             calls.append((url, params))
+            sent_headers.append(headers)
             return responses.pop(0)
 
     monkeypatch.setattr(map_api, "get_or_set", fake_get_or_set)
@@ -119,6 +120,7 @@ def client(monkeypatch):
     app.include_router(map_api.router, prefix="/api/v1/map")
     c = TestClient(app)
     c.calls = calls
+    c.sent_headers = sent_headers
     c.queue = lambda *items: responses.extend(items)
     return c
 
@@ -166,6 +168,17 @@ def test_the_server_key_is_sent_but_never_returned(client):
     r = client.get("/api/v1/map/search?q=Eilat")
     assert client.calls[0][1]["key"] == "test-key"
     assert "test-key" not in r.text
+
+
+def test_the_search_says_which_site_is_asking(client, monkeypatch):
+    # A MapTiler key limited to "allowed HTTP origins" refuses a request without one.
+    monkeypatch.setattr(map_api.settings, "public_app_url", "https://air.example.org/")
+    client.queue(FakeResponse(payload=FIXTURE["eilat_en"]))
+    client.get("/api/v1/map/search?q=Eilat")
+    assert client.sent_headers[0] == {
+        "Origin": "https://air.example.org",
+        "Referer": "https://air.example.org/",
+    }
 
 
 def test_too_short_a_query_returns_nothing_without_calling_the_provider(client):
